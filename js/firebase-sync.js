@@ -157,6 +157,7 @@ async function pullInitialCloudData(uid) {
         if (!appSettings.periods?.find(p => p.name === activePeriod)) {
             activePeriod = appSettings.activePeriod || appSettings.periods?.[0]?.name;
         }
+        if (typeof syncActivePeriodSettings === 'function') syncActivePeriodSettings();
         setupPeriodSelector();
         generateTabs();
         if (!activeCourse || !allStudentsData[activeCourse]) {
@@ -181,7 +182,10 @@ function attachCloudListeners(uid) {
         if (d.clientId === fbClientId) return; // Ignorar eco propio
         fbIsApplyingRemote = true;
         try {
-            if (d.appSettings) appSettings = d.appSettings;
+            if (d.appSettings) {
+                appSettings = d.appSettings;
+                if (typeof syncActivePeriodSettings === 'function') syncActivePeriodSettings();
+            }
             if (d.allStudentsData) allStudentsData = d.allStudentsData;
             if (d.schedulesByPeriod) schedulesByPeriod = d.schedulesByPeriod;
             if (d.globalNotes) globalNotes = d.globalNotes;

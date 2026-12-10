@@ -23,12 +23,14 @@ function deletePeriod(periodName) {
     if (appSettings.periods.length <= 1) return showMessage('Debe haber al menos un periodo.', 'error');
     showPasswordConfirm('Eliminar Periodo ' + periodName, () => {
         appSettings.periods = appSettings.periods.filter(p => p.name !== periodName);
+        if (appSettings.periodConfigs?.[periodName]) delete appSettings.periodConfigs[periodName];
         if (gradesData[periodName]) delete gradesData[periodName];
         if (schedulesByPeriod[periodName]) delete schedulesByPeriod[periodName];
         if (activePeriod === periodName) {
             activePeriod = appSettings.periods[0].name;
             appSettings.activePeriod = activePeriod;
         }
+        if (typeof syncActivePeriodSettings === 'function') syncActivePeriodSettings();
         saveSettings(true);
         saveGradesData(false);
         saveSchedulesData();
@@ -286,7 +288,7 @@ function showDetailedStats() {
     const pAvgs = pLabels.map(pName => {
         let t = 0, c = 0;
         students.forEach(s => {
-            const d = parseFloat(calculateDef(gradesData[pName]?.[activeCourse]?.[s]?.grades));
+            const d = parseFloat(calculateDef(gradesData[pName]?.[activeCourse]?.[s]?.grades, pName));
             if (d > 0) { t += d; c++; }
         });
         return c > 0 ? (t / c).toFixed(2) : 0;

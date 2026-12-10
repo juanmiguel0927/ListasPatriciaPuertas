@@ -1,5 +1,7 @@
 // Estado global compartido, versión interna, utilidades y seguridad (SHA-256)
 const APP_VERSION = '29.0';
+const DEFAULT_GRADE_STRUCTURE = { cognitive: 3, procedural: 3, attitudinal: 3 };
+const DEFAULT_PERCENTAGES = { cognitive: 40, procedural: 30, attitudinal: 30 };
 const ui = {};
 let recognition = null;
 let isRecognitionSessionActive = false;

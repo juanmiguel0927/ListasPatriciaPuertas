@@ -40,10 +40,13 @@ function calculateAverage(gradesArray) {
     return valid.length === 0 ? 0 : valid.reduce((a, b) => a + b, 0) / valid.length;
 }
 
-function calculateComponentBreakdown(grades) {
+function calculateComponentBreakdown(grades, periodName = activePeriod) {
     const g = grades || {};
-    const p = appSettings.percentages;
-    const gs = appSettings.gradeStructure;
+    const cfg = typeof getPeriodConfig === 'function'
+        ? getPeriodConfig(periodName)
+        : { percentages: appSettings.percentages, gradeStructure: appSettings.gradeStructure };
+    const p = cfg.percentages;
+    const gs = cfg.gradeStructure;
     let c = [], pr = [], a = [];
 
     for (let i = 1; i <= gs.cognitive; i++) c.push(getGradeValue(g, 'cognitivoC' + i));
@@ -100,15 +103,14 @@ function getEffectiveLogroCode(courseData, studentData, slot) {
     return key ? (cfg[slot][key] || '') : '';
 }
 
-function calculateDef(grades) {
-    return calculateComponentBreakdown(grades).def;
+function calculateDef(grades, periodName = activePeriod) {
+    return calculateComponentBreakdown(grades, periodName).def;
 }
 
 function calculateStudentPeriodsSummary(course, student) {
-    const totalPeriods = Math.max(1, appSettings.periods.length);
     const periodDefs = appSettings.periods.map(p => {
         const g = gradesData[p.name]?.[course]?.[student]?.grades;
-        const val = parseFloat(calculateDef(g));
+        const val = parseFloat(calculateDef(g, p.name));
         return (!isNaN(val) && val > 0) ? val : 0;
     });
     const valid = periodDefs.filter(v => v > 0);

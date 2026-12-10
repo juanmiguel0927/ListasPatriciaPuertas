@@ -107,13 +107,66 @@ function loadSettings() {
     }
     if (!appSettings.hiddenCourses) appSettings.hiddenCourses = [];
     if (!appSettings.pinHash) appSettings.pinHash = DEFAULT_PIN_HASH;
+    if (!appSettings.periodConfigs || typeof appSettings.periodConfigs !== 'object') {
+        appSettings.periodConfigs = {};
+    }
     if (!appSettings.activePeriod || !appSettings.periods.find(p => p.name === appSettings.activePeriod)) {
         appSettings.activePeriod = appSettings.periods[0].name;
     }
+    activePeriod = appSettings.activePeriod;
     if (migrateLegacyDefaultSettings()) {
         safeSetItem('appSettings_2026', appSettings);
     }
-    activePeriod = appSettings.activePeriod;
+    syncActivePeriodSettings();
+}
+
+function getPeriodConfig(periodName = activePeriod) {
+    const saved = appSettings?.periodConfigs?.[periodName];
+    if (saved && saved.gradeStructure && saved.percentages) {
+        return {
+            gradeStructure: {
+                cognitive: Math.max(1, parseInt(saved.gradeStructure.cognitive, 10) || DEFAULT_GRADE_STRUCTURE.cognitive),
+                procedural: Math.max(1, parseInt(saved.gradeStructure.procedural, 10) || DEFAULT_GRADE_STRUCTURE.procedural),
+                attitudinal: Math.max(1, parseInt(saved.gradeStructure.attitudinal, 10) || DEFAULT_GRADE_STRUCTURE.attitudinal)
+            },
+            percentages: {
+                cognitive: Number(saved.percentages.cognitive) || 0,
+                procedural: Number(saved.percentages.procedural) || 0,
+                attitudinal: Number(saved.percentages.attitudinal) || 0
+            }
+        };
+    }
+    return {
+        gradeStructure: { ...DEFAULT_GRADE_STRUCTURE },
+        percentages: { ...DEFAULT_PERCENTAGES }
+    };
+}
+
+function setPeriodConfig(periodName, gradeStructure, percentages) {
+    if (!appSettings) return;
+    if (!appSettings.periodConfigs || typeof appSettings.periodConfigs !== 'object') {
+        appSettings.periodConfigs = {};
+    }
+    appSettings.periodConfigs[periodName] = {
+        gradeStructure: {
+            cognitive: Math.max(1, parseInt(gradeStructure.cognitive, 10) || DEFAULT_GRADE_STRUCTURE.cognitive),
+            procedural: Math.max(1, parseInt(gradeStructure.procedural, 10) || DEFAULT_GRADE_STRUCTURE.procedural),
+            attitudinal: Math.max(1, parseInt(gradeStructure.attitudinal, 10) || DEFAULT_GRADE_STRUCTURE.attitudinal)
+        },
+        percentages: {
+            cognitive: Number(percentages.cognitive) || 0,
+            procedural: Number(percentages.procedural) || 0,
+            attitudinal: Number(percentages.attitudinal) || 0
+        }
+    };
+    syncActivePeriodSettings();
+}
+
+function syncActivePeriodSettings() {
+    if (!appSettings) return;
+    const cfg = getPeriodConfig(activePeriod);
+    appSettings.gradeStructure = { ...cfg.gradeStructure };
+    appSettings.percentages = { ...cfg.percentages };
 }
 
 function migrateLegacyDefaultSettings() {
@@ -125,8 +178,31 @@ function migrateLegacyDefaultSettings() {
         !gs ||
         (Number(gs.cognitive) === 2 && Number(gs.procedural) === 2 && Number(gs.attitudinal) === 2)
     ) {
-        appSettings.gradeStructure = { cognitive: 3, procedural: 3, attitudinal: 3 };
-        appSettings.percentages = { cognitive: 40, procedural: 30, attitudinal: 30 };
+        appSettings.gradeStructure = { ...DEFAULT_GRADE_STRUCTURE };
+        appSettings.percentages = { ...DEFAULT_PERCENTAGES };
+        upgraded = true;
+    } else if (!appSettings.periodConfigs || !Object.keys(appSettings.periodConfigs).length) {
+        // Preservar estructura personalizada previa solo en periodos que ya tengan notas
+        appSettings.periodConfigs = {};
+        Object.keys(gradesData || {}).forEach(pName => {
+            const pObj = gradesData[pName] || {};
+            const hasGrades = Object.values(pObj).some(cObj =>
+                Object.entries(cObj || {}).some(([k, v]) =>
+                    !['dateNotes', 'columnNotes', 'generalComments', 'logrosConfig'].includes(k) &&
+                    Object.keys(v?.grades || {}).length > 0
+                )
+            );
+            if (hasGrades) {
+                appSettings.periodConfigs[pName] = {
+                    gradeStructure: {
+                        cognitive: Math.max(1, parseInt(gs.cognitive, 10) || 1),
+                        procedural: Math.max(1, parseInt(gs.procedural, 10) || 1),
+                        attitudinal: Math.max(1, parseInt(gs.attitudinal, 10) || 1)
+                    },
+                    percentages: { ...(appSettings.percentages || DEFAULT_PERCENTAGES) }
+                };
+            }
+        });
         upgraded = true;
     }
     appSettings.migratedDefaultN3 = true;
@@ -320,21 +396,49 @@ function importBackupJson(file, inputEl) {
                     appSettings.activePeriod = d.appSettings.activePeriod;
                     activePeriod = d.appSettings.activePeriod;
                 }
+
+                let importedPct = { ...DEFAULT_PERCENTAGES };
                 if (d.appSettings.percentages) {
                     const pc = Number(d.appSettings.percentages.cognitive) || 0;
                     const pp = Number(d.appSettings.percentages.procedural) || 0;
                     const pa = Number(d.appSettings.percentages.attitudinal) || 0;
                     if (pc + pp + pa === 100) {
-                        appSettings.percentages = { cognitive: pc, procedural: pp, attitudinal: pa };
+                        importedPct = { cognitive: pc, procedural: pp, attitudinal: pa };
                     }
                 }
+                let importedGs = { ...DEFAULT_GRADE_STRUCTURE };
                 if (d.appSettings.gradeStructure) {
-                    appSettings.gradeStructure = {
+                    importedGs = {
                         cognitive: Math.max(1, parseInt(d.appSettings.gradeStructure.cognitive, 10) || 1),
                         procedural: Math.max(1, parseInt(d.appSettings.gradeStructure.procedural, 10) || 1),
                         attitudinal: Math.max(1, parseInt(d.appSettings.gradeStructure.attitudinal, 10) || 1)
                     };
                 }
+
+                if (d.appSettings.periodConfigs && typeof d.appSettings.periodConfigs === 'object') {
+                    appSettings.periodConfigs = JSON.parse(JSON.stringify(d.appSettings.periodConfigs));
+                } else {
+                    // Backup antiguo: aplicar su estructura personalizada solo a los periodos con notas; los vacíos quedan en estándar N1-N3 (40/30/30)
+                    appSettings.periodConfigs = {};
+                    Object.keys(gradesData).forEach(pName => {
+                        const pObj = gradesData[pName] || {};
+                        const hasGrades = Object.values(pObj).some(cObj =>
+                            Object.entries(cObj || {}).some(([k, v]) =>
+                                !['dateNotes', 'columnNotes', 'generalComments', 'logrosConfig'].includes(k) &&
+                                Object.keys(v?.grades || {}).length > 0
+                            )
+                        );
+                        if (hasGrades) {
+                            appSettings.periodConfigs[pName] = {
+                                gradeStructure: { ...importedGs },
+                                percentages: { ...importedPct }
+                            };
+                        }
+                    });
+                }
+                appSettings.migratedDefaultN3 = true;
+                syncActivePeriodSettings();
+
                 if (Array.isArray(d.appSettings.predefinedObs)) appSettings.predefinedObs = d.appSettings.predefinedObs;
                 appSettings.hiddenCourses = d.appSettings.hiddenCourses || [];
                 if (d.appSettings.pinHash) appSettings.pinHash = d.appSettings.pinHash;
@@ -709,9 +813,13 @@ function startNewSchoolYear(newYearStr, courseOption, autoBackup) {
             localStorage.setItem('lastBackupAt_2026', String(Date.now()));
         }
 
-        // Reiniciar notas y diario
+        // Reiniciar notas, diario y volver al estándar N1-N3 (40% / 30% / 30%) para el nuevo año
         gradesData = {};
         globalNotes = [];
+        appSettings.periodConfigs = {};
+        appSettings.gradeStructure = { ...DEFAULT_GRADE_STRUCTURE };
+        appSettings.percentages = { ...DEFAULT_PERCENTAGES };
+        appSettings.migratedDefaultN3 = true;
 
         // Actualizar año en las fechas de los periodos
         appSettings.periods = (appSettings.periods || []).map(p => ({

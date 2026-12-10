@@ -196,6 +196,7 @@ function setupEventListeners() {
 
     on('periodSelector', 'change', e => {
         activePeriod = appSettings.activePeriod = e.target.value;
+        if (typeof syncActivePeriodSettings === 'function') syncActivePeriodSettings();
         if (!schedulesByPeriod[activePeriod]) {
             schedulesByPeriod[activePeriod] = JSON.parse(JSON.stringify(schedulesByPeriod['Periodo 1'] || baseScheduleP1));
             saveSchedulesData();
@@ -374,23 +375,30 @@ function setupEventListeners() {
     on('saveSettingsBtn', 'click', () => {
         appSettings.professor = ui.professorNameInput.value;
         appSettings.subject = ui.subjectNameInput.value;
-        appSettings.percentages = {
-            cognitive: parseInt(ui.cognitivePercentage.value),
-            procedural: parseInt(ui.proceduralPercentage.value),
-            attitudinal: parseInt(ui.attitudinalPercentage.value)
+        const newPct = {
+            cognitive: parseInt(ui.cognitivePercentage.value, 10) || 0,
+            procedural: parseInt(ui.proceduralPercentage.value, 10) || 0,
+            attitudinal: parseInt(ui.attitudinalPercentage.value, 10) || 0
         };
-        if (appSettings.percentages.cognitive + appSettings.percentages.procedural + appSettings.percentages.attitudinal !== 100) {
+        if (newPct.cognitive + newPct.procedural + newPct.attitudinal !== 100) {
             return showMessage('La suma de porcentajes debe ser 100.', 'error');
         }
-        appSettings.gradeStructure = {
-            cognitive: parseInt(ui.cognitiveCount.value),
-            procedural: parseInt(ui.proceduralCount.value),
-            attitudinal: parseInt(ui.attitudinalCount.value)
+        const newGs = {
+            cognitive: Math.max(1, parseInt(ui.cognitiveCount.value, 10) || DEFAULT_GRADE_STRUCTURE.cognitive),
+            procedural: Math.max(1, parseInt(ui.proceduralCount.value, 10) || DEFAULT_GRADE_STRUCTURE.procedural),
+            attitudinal: Math.max(1, parseInt(ui.attitudinalCount.value, 10) || DEFAULT_GRADE_STRUCTURE.attitudinal)
         };
         const np = [];
         document.querySelectorAll('#periodsList > div').forEach(r => {
-            const n = r.querySelector('.period-name-input').value.trim();
+            const nameInput = r.querySelector('.period-name-input');
+            const oldName = nameInput.dataset.oldName;
+            const n = nameInput.value.trim();
             if (n) {
+                if (oldName && oldName !== n && appSettings.periodConfigs?.[oldName]) {
+                    appSettings.periodConfigs[n] = appSettings.periodConfigs[oldName];
+                    delete appSettings.periodConfigs[oldName];
+                    if (activePeriod === oldName) activePeriod = appSettings.activePeriod = n;
+                }
                 np.push({
                     name: n,
                     start: r.querySelector('.period-start-input').value,
@@ -402,6 +410,8 @@ function setupEventListeners() {
         if (!appSettings.periods.find(p => p.name === activePeriod)) {
             activePeriod = appSettings.activePeriod = appSettings.periods[0]?.name;
         }
+        // Guardar estructura de columnas y porcentajes solo para el periodo activo (los demás conservan su configuración o el estándar N1-N3)
+        setPeriodConfig(activePeriod, newGs, newPct);
         appSettings.hiddenCourses = Array.from(document.querySelectorAll('#courseVisibilityList input:not(:checked)')).map(cb => cb.value);
         saveSettings();
         setupPeriodSelector();
