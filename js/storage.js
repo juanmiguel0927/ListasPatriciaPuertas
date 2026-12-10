@@ -110,7 +110,27 @@ function loadSettings() {
     if (!appSettings.activePeriod || !appSettings.periods.find(p => p.name === appSettings.activePeriod)) {
         appSettings.activePeriod = appSettings.periods[0].name;
     }
+    if (migrateLegacyDefaultSettings()) {
+        safeSetItem('appSettings_2026', appSettings);
+    }
     activePeriod = appSettings.activePeriod;
+}
+
+function migrateLegacyDefaultSettings() {
+    if (!appSettings) return false;
+    if (appSettings.migratedDefaultN3) return false;
+    let upgraded = false;
+    const gs = appSettings.gradeStructure;
+    if (
+        !gs ||
+        (Number(gs.cognitive) === 2 && Number(gs.procedural) === 2 && Number(gs.attitudinal) === 2)
+    ) {
+        appSettings.gradeStructure = { cognitive: 3, procedural: 3, attitudinal: 3 };
+        appSettings.percentages = { cognitive: 40, procedural: 30, attitudinal: 30 };
+        upgraded = true;
+    }
+    appSettings.migratedDefaultN3 = true;
+    return upgraded;
 }
 
 function saveSettings(silent = false) {

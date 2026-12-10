@@ -125,6 +125,7 @@ async function pullInitialCloudData(uid) {
         fbIsApplyingRemote = true;
         const mainData = mainSnap.data();
         if (mainData.appSettings) appSettings = mainData.appSettings;
+        const migratedN3 = typeof migrateLegacyDefaultSettings === 'function' ? migrateLegacyDefaultSettings() : false;
         if (mainData.allStudentsData) allStudentsData = mainData.allStudentsData;
         if (mainData.schedulesByPeriod) schedulesByPeriod = mainData.schedulesByPeriod;
         if (mainData.globalNotes) globalNotes = mainData.globalNotes;
@@ -144,6 +145,14 @@ async function pullInitialCloudData(uid) {
         // Guardar copia en localStorage como caché rápida
         saveSettings(true);
         saveAllData(true);
+
+        if (migratedN3) {
+            getUserMainDocRef(uid).set({
+                appSettings,
+                clientId: fbClientId,
+                updatedAt: Date.now()
+            }, { merge: true }).catch(err => console.warn('Migración N3 nube:', err));
+        }
 
         if (!appSettings.periods?.find(p => p.name === activePeriod)) {
             activePeriod = appSettings.activePeriod || appSettings.periods?.[0]?.name;
