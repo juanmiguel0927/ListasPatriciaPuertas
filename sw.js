@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lista-pato-v31';
+const CACHE_NAME = 'lista-pato-v32';
 const ASSETS_TO_CACHE = [
     './',
     './index.html',

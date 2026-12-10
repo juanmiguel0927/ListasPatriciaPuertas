@@ -115,30 +115,12 @@ function calculateStudentPeriodsSummary(course, student) {
     const sum = valid.reduce((a, b) => a + b, 0);
     const accum = valid.length ? (sum / valid.length) : 0;
 
-    // Nota Mínima (NM) necesaria en los periodos restantes para lograr 3.0 acumulado
-    const remaining = totalPeriods - valid.length;
-    let nm = '';
-    let nmDanger = false;
-    if (remaining === 0) {
-        nm = accum >= 3.0 ? '✓' : '✗';
-        nmDanger = accum < 3.0;
-    } else if (valid.length === 0) {
-        nm = '3.0';
-    } else {
-        const needed = (3.0 * totalPeriods - sum) / remaining;
-        if (needed <= 0) nm = '✓';
-        else if (needed < 1.0) nm = '1.0';
-        else {
-            nm = needed.toFixed(1);
-            nmDanger = needed > 5.0;
-        }
-    }
-
+    // Nota Mínima (NM) institucional para aprobar: siempre 3.0
     return {
         periodDefs,
         accumulated: accum > 0 ? accum.toFixed(1) : '',
-        nm,
-        nmDanger
+        nm: '3.0',
+        nmDanger: false
     };
 }
 

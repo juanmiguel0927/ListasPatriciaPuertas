@@ -164,7 +164,7 @@ function buildTableHeader(attendanceDates, data, gs) {
             <th class="sticky-left sticky-col-actions hdr-navy">Acciones</th>
             ${periodHeaders}
             <th class="hdr-navy" title="Definitiva acumulada de periodos">Def</th>
-            <th class="hdr-navy" title="Nota mínima requerida en periodos restantes para aprobar con 3.0">NM</th>
+            <th class="hdr-navy" title="Nota mínima aprobatoria (3.0)">NM</th>
             ${attRow3}
             <th class="grade-column hdr-navy">L1</th>
             <th class="grade-column hdr-navy">L2</th>
