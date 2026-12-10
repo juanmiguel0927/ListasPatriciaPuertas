@@ -128,10 +128,13 @@ function buildTableHeader(attendanceDates, data, gs) {
         const attSpan = 1 + attendanceDates.length;
         attRow1 = `<th class="attendance-column hdr-attendance" colspan="${attSpan}">CONTROL DE ASISTENCIA</th>`;
         attRow2 = `<th class="attendance-column hdr-attendance" colspan="${attSpan}">ASISTENCIA POR FECHA</th>`;
+        const monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
         const dHead = attendanceDates.map(d => {
             const ds = d.toISOString().split('T')[0];
             const note = data.dateNotes?.[ds] ? 'text-yellow-300' : 'text-blue-200/80';
-            return `<th class="date-header attendance-column"><div class="date-label-wrap"><span>${d.getDate()}/${d.getMonth() + 1}</span><i class="fas fa-comment-dots cursor-pointer hover:text-yellow-300 text-[11px] ${note}" data-action="date-note" data-date="${ds}" title="Bitácora del día"></i></div><div class="flex flex-col items-center"><button class="attendance-bulk-btn bg-green-500" data-action="mark-all-attendance" data-date="${ds}" data-status="true">✓</button><button class="attendance-bulk-btn bg-red-500" data-action="mark-all-attendance" data-date="${ds}" data-status="false">✗</button><button class="attendance-bulk-btn bg-indigo-500" data-action="mark-all-attendance" data-date="${ds}" data-status="excused">E</button><button class="attendance-bulk-btn bg-yellow-500" data-action="mark-all-attendance" data-date="${ds}" data-status="late">T</button></div></th>`;
+            const dayStr = String(d.getDate()).padStart(2, '0');
+            const monStr = monthNames[d.getMonth()] || '';
+            return `<th class="date-header attendance-column"><div class="date-label-wrap"><span>${dayStr} ${monStr}</span><i class="fas fa-comment-dots cursor-pointer hover:text-yellow-300 text-[11px] ${note}" data-action="date-note" data-date="${ds}" title="Bitácora del ${dayStr} ${monStr}"></i></div><div class="flex flex-col items-center"><button class="attendance-bulk-btn bg-green-500" data-action="mark-all-attendance" data-date="${ds}" data-status="true">✓</button><button class="attendance-bulk-btn bg-red-500" data-action="mark-all-attendance" data-date="${ds}" data-status="false">✗</button><button class="attendance-bulk-btn bg-indigo-500" data-action="mark-all-attendance" data-date="${ds}" data-status="excused">E</button><button class="attendance-bulk-btn bg-yellow-500" data-action="mark-all-attendance" data-date="${ds}" data-status="late">T</button></div></th>`;
         }).join('');
         attRow3 = `<th class="attendance-column hdr-navy">ASIST.</th>${dHead}`;
     }

@@ -422,11 +422,11 @@ td.sticky-left {
         white-space: nowrap;
     }
     .date-header {
-        min-width: 44px;
+        min-width: 56px;
     }
     td.attendance-cell {
-        width: 44px;
-        min-width: 44px;
+        width: 56px;
+        min-width: 56px;
     }
 }
 
@@ -515,23 +515,23 @@ html.dark .attendance-box.excused { background-color: #312e81; color: #ffffff; }
 
 .date-header {
     vertical-align: middle;
-    padding: 0.3rem 0.2rem !important;
-    min-width: 48px;
+    padding: 0.35rem 0.25rem !important;
+    min-width: 62px;
 }
 
 .date-header .date-label-wrap {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 3px;
+    gap: 4px;
     font-size: 0.72rem;
     font-weight: 700;
     line-height: 1.2;
-    margin-bottom: 4px;
+    margin-bottom: 5px;
     white-space: nowrap;
 }
 
-td.attendance-cell { width: 48px; min-width: 48px; }
+td.attendance-cell { width: 62px; min-width: 62px; }
 
 .attendance-bulk-btn {
     font-size: 0.68rem;

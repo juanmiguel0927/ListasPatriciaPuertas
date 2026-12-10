@@ -46,6 +46,18 @@ function initFirebaseCloud() {
     window.addEventListener('offline', () => {
         setCloudBadgeState('offline', 'Offline (guardado local)');
     });
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden' && fbPendingKeys.size > 0) {
+            clearTimeout(fbSyncTimer);
+            flushCloudSync();
+        }
+    });
+    window.addEventListener('beforeunload', () => {
+        if (fbPendingKeys.size > 0) {
+            clearTimeout(fbSyncTimer);
+            flushCloudSync();
+        }
+    });
 
     if (typeof firebase === 'undefined') {
         setCloudBadgeState('offline', 'Modo Offline');
@@ -118,14 +130,16 @@ async function pullInitialCloudData(uid) {
         if (mainData.globalNotes) globalNotes = mainData.globalNotes;
 
         const periodsSnap = await getUserPeriodsColRef(uid).get();
-        const remoteGrades = {};
-        periodsSnap.forEach(doc => {
-            const d = doc.data();
-            if (d && d.periodName && d.data) {
-                remoteGrades[d.periodName] = d.data;
-            }
-        });
-        gradesData = remoteGrades;
+        if (!periodsSnap.empty) {
+            const remoteGrades = {};
+            periodsSnap.forEach(doc => {
+                const d = doc.data();
+                if (d && d.periodName && d.data) {
+                    remoteGrades[d.periodName] = d.data;
+                }
+            });
+            gradesData = remoteGrades;
+        }
 
         // Guardar copia en localStorage como caché rápida
         saveSettings(true);
