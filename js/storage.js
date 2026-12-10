@@ -339,6 +339,9 @@ function importBackupJson(file, inputEl) {
     reader.onload = async ev => {
         try {
             const d = JSON.parse(ev.target.result);
+            if (typeof createCloudSnapshot === 'function') {
+                await createCloudSnapshot('Antes de importar backup', { silent: true });
+            }
             let nG = {};
             let nS = {};
 
@@ -792,7 +795,10 @@ function startNewSchoolYear(newYearStr, courseOption, autoBackup) {
         return showMessage('Ingresa un año escolar válido (ej. 2027).', 'error');
     }
 
-    showPasswordConfirm(`Iniciar Año Escolar ${newYear}`, () => {
+    showPasswordConfirm(`Iniciar Año Escolar ${newYear}`, async () => {
+        if (typeof createCloudSnapshot === 'function') {
+            await createCloudSnapshot(`Antes de año ${newYear}`, { silent: true });
+        }
         if (autoBackup) {
             const payload = {
                 version: '3.0',

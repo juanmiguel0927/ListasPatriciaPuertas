@@ -522,6 +522,21 @@
                         <button id="importJsonBtn" class="action-button w-full bg-green-600 text-white py-2"><i class="fas fa-upload mr-2"></i>Subir Archivo de Backup</button>
                     </div>
 
+                    <!-- Historial de Versiones en la Nube -->
+                    <div class="bg-cyan-50 dark:bg-cyan-900/20 border border-cyan-300 dark:border-cyan-700 p-3.5 rounded-lg text-sm">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                            <h4 class="font-bold text-cyan-800 dark:text-cyan-300"><i class="fas fa-history mr-1"></i> Historial en la Nube (Puntos de Restauración)</h4>
+                            <div class="flex gap-1.5">
+                                <button type="button" id="createCloudSnapshotBtn" class="action-button bg-cyan-600 hover:bg-cyan-700 text-white text-xs py-1 px-2.5"><i class="fas fa-save mr-1"></i>Guardar punto</button>
+                                <button type="button" id="refreshCloudSnapshotsBtn" class="action-button bg-gray-600 hover:bg-gray-700 text-white text-xs py-1 px-2" title="Actualizar lista"><i class="fas fa-sync-alt"></i></button>
+                            </div>
+                        </div>
+                        <p class="text-xs text-gray-600 dark:text-gray-300 mb-2.5">Guarda automáticamente 1 punto al día y antes de borrados o importaciones (conserva los últimos 10).</p>
+                        <div id="cloudSnapshotsList" class="space-y-1.5 max-h-48 overflow-y-auto pr-1 text-xs">
+                            <p class="text-gray-500 italic text-center py-2">Conecta tu cuenta en la nube para ver el historial.</p>
+                        </div>
+                    </div>
+
                     <!-- Asistente de Nuevo Año Escolar -->
                     <div class="bg-purple-50 dark:bg-purple-900/20 border border-purple-300 dark:border-purple-700 p-3.5 rounded-lg text-sm">
                         <h4 class="font-bold text-purple-700 dark:text-purple-300 mb-1"><i class="fas fa-calendar-plus mr-1"></i> Iniciar Nuevo Año Escolar (2027+)</h4>

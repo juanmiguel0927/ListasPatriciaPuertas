@@ -276,6 +276,7 @@ async function flushCloudSync() {
         }
 
         setCloudBadgeState(navigator.onLine ? 'synced' : 'offline', navigator.onLine ? fbCurrentUser.email : 'Offline (pendiente)');
+        maybeCreateDailyCloudSnapshot();
     } catch (err) {
         console.error('Error guardando en Firestore:', err);
         setCloudBadgeState('offline', 'Error al sincronizar');
@@ -355,4 +356,201 @@ async function handleManualCloudSync() {
     await pushAllToCloud(fbCurrentUser.uid);
     setCloudBadgeState('synced', fbCurrentUser.email);
     showMessage('Todo sincronizado con la nube.', 'success');
+}
+
+// --- Historial de Versiones en la Nube (Puntos de Restauración) ---
+const MAX_CLOUD_SNAPSHOTS = 10;
+
+function getUserHistoryColRef(uid) {
+    return fbDb.collection('docentes').doc(uid).collection('historial');
+}
+
+async function encodeCloudSnapshotPayload(obj) {
+    const json = JSON.stringify(obj);
+    if (typeof CompressionStream === 'function') {
+        try {
+            const stream = new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'));
+            const buf = await new Response(stream).arrayBuffer();
+            const bytes = new Uint8Array(buf);
+            let bin = '';
+            const chunk = 0x8000;
+            for (let i = 0; i < bytes.length; i += chunk) {
+                bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+            }
+            return { compressed: true, payload: btoa(bin) };
+        } catch (e) {
+            console.warn('Compresión snapshot fallida, usando JSON plano:', e);
+        }
+    }
+    return { compressed: false, payload: json };
+}
+
+async function decodeCloudSnapshotPayload(docData) {
+    if (!docData || !docData.payload) throw new Error('Punto de restauración vacío.');
+    if (docData.compressed) {
+        if (typeof DecompressionStream !== 'function') {
+            throw new Error('Tu navegador no soporta descompresión gzip.');
+        }
+        const bin = atob(docData.payload);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+        const text = await new Response(stream).text();
+        return JSON.parse(text);
+    }
+    return JSON.parse(docData.payload);
+}
+
+async function createCloudSnapshot(reason = 'Manual', options = {}) {
+    const { silent = false } = options;
+    if (!fbCurrentUser || !fbDb || isReadOnlyMode || !navigator.onLine) {
+        if (!silent) showMessage('Conéctate a la nube con internet para guardar un punto.', 'error');
+        return false;
+    }
+
+    try {
+        const uid = fbCurrentUser.uid;
+        const snapshotObj = {
+            version: '3.0',
+            appSettings,
+            schedulesByPeriod,
+            allStudentsData,
+            gradesData,
+            globalNotes
+        };
+        const encoded = await encodeCloudSnapshotPayload(snapshotObj);
+        const coursesCount = Object.keys(allStudentsData || {}).length;
+        const studentsCount = Object.values(allStudentsData || {}).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0);
+        const periodsCount = (appSettings?.periods || []).length;
+
+        await getUserHistoryColRef(uid).add({
+            createdAt: Date.now(),
+            reason: String(reason || 'Manual'),
+            coursesCount,
+            studentsCount,
+            periodsCount,
+            compressed: encoded.compressed,
+            payload: encoded.payload
+        });
+
+        // Limpiar puntos antiguos para conservar solo los últimos MAX_CLOUD_SNAPSHOTS
+        const oldSnap = await getUserHistoryColRef(uid).orderBy('createdAt', 'desc').get();
+        if (oldSnap.size > MAX_CLOUD_SNAPSHOTS) {
+            const batch = fbDb.batch();
+            oldSnap.docs.slice(MAX_CLOUD_SNAPSHOTS).forEach(doc => batch.delete(doc.ref));
+            await batch.commit();
+        }
+
+        if (!silent) {
+            showMessage('Punto de restauración guardado en la nube.', 'success');
+            loadCloudSnapshotsList();
+        }
+        return true;
+    } catch (err) {
+        console.warn('Error creando punto de restauración:', err);
+        if (!silent) showMessage('No se pudo guardar el punto en la nube.', 'error');
+        return false;
+    }
+}
+
+function maybeCreateDailyCloudSnapshot() {
+    if (!fbCurrentUser || !fbDb || isReadOnlyMode || !navigator.onLine) return;
+    const todayKey = new Date().toISOString().split('T')[0];
+    const storageKey = `lastCloudSnapshotDay_${fbCurrentUser.uid}`;
+    if (localStorage.getItem(storageKey) === todayKey) return;
+    localStorage.setItem(storageKey, todayKey);
+    createCloudSnapshot('Automático diario', { silent: true }).then(ok => {
+        if (!ok) localStorage.removeItem(storageKey);
+    });
+}
+
+async function loadCloudSnapshotsList() {
+    const container = document.getElementById('cloudSnapshotsList');
+    if (!container) return;
+
+    if (!fbCurrentUser || !fbDb) {
+        container.innerHTML = '<p class="text-gray-500 dark:text-gray-400 italic text-center py-2">Conecta tu cuenta en la nube (☁️) para ver y restaurar versiones anteriores.</p>';
+        return;
+    }
+    if (!navigator.onLine) {
+        container.innerHTML = '<p class="text-amber-600 dark:text-amber-400 italic text-center py-2">Sin conexión a internet. Conéctate para consultar el historial en la nube.</p>';
+        return;
+    }
+
+    container.innerHTML = '<p class="text-gray-500 italic text-center py-2"><i class="fas fa-spinner fa-spin mr-1"></i> Cargando historial...</p>';
+    try {
+        const snap = await getUserHistoryColRef(fbCurrentUser.uid).orderBy('createdAt', 'desc').limit(MAX_CLOUD_SNAPSHOTS).get();
+        if (snap.empty) {
+            container.innerHTML = '<p class="text-gray-500 dark:text-gray-400 italic text-center py-2">Aún no hay puntos guardados. Pulsa "Guardar punto" o realiza cambios para crear el primero.</p>';
+            return;
+        }
+
+        container.innerHTML = snap.docs.map(doc => {
+            const d = doc.data();
+            const dt = d.createdAt ? new Date(d.createdAt).toLocaleString('es-CO', {
+                day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+            }) : 'Sin fecha';
+            const reason = escapeHtml(d.reason || 'Manual');
+            const summary = `${d.coursesCount || 0} cursos · ${d.studentsCount || 0} est.`;
+            return `<div class="flex items-center justify-between gap-2 p-2 rounded bg-white dark:bg-gray-800 border border-cyan-200 dark:border-cyan-800">
+                <div class="min-w-0">
+                    <div class="font-bold text-gray-800 dark:text-gray-100 truncate">${escapeHtml(dt)}</div>
+                    <div class="text-[11px] text-gray-500 dark:text-gray-400 truncate"><span class="text-cyan-700 dark:text-cyan-300 font-semibold">${reason}</span> · ${summary}</div>
+                </div>
+                <button type="button" class="action-button bg-amber-600 hover:bg-amber-700 text-white text-[11px] py-1 px-2.5 shrink-0" data-action="restore-cloud-snapshot" data-snapshot-id="${escapeHtml(doc.id)}"><i class="fas fa-undo mr-1"></i>Restaurar</button>
+            </div>`;
+        }).join('');
+    } catch (err) {
+        console.error('Error leyendo historial nube:', err);
+        container.innerHTML = '<p class="text-red-500 italic text-center py-2">No se pudo cargar el historial de la nube.</p>';
+    }
+}
+
+function restoreCloudSnapshot(snapshotId) {
+    if (!fbCurrentUser || !fbDb || !snapshotId) return;
+    showPasswordConfirm('Restaurar Versión de la Nube', async () => {
+        try {
+            showMessage('Restaurando versión anterior desde la nube...', 'success');
+            await createCloudSnapshot('Antes de restaurar', { silent: true });
+
+            const docSnap = await getUserHistoryColRef(fbCurrentUser.uid).doc(snapshotId).get();
+            if (!docSnap.exists) return showMessage('El punto de restauración ya no existe.', 'error');
+
+            const data = await decodeCloudSnapshotPayload(docSnap.data());
+            if (!data || !data.allStudentsData) return showMessage('Formato de punto inválido.', 'error');
+
+            appSettings = data.appSettings || appSettings;
+            allStudentsData = data.allStudentsData || {};
+            schedulesByPeriod = data.schedulesByPeriod || {};
+            gradesData = data.gradesData || {};
+            globalNotes = data.globalNotes || [];
+
+            if (!appSettings.periods || !appSettings.periods.length) {
+                const y = new Date().getFullYear();
+                appSettings.periods = [{ name: 'Periodo 1', start: `${y}-01-26`, end: `${y}-04-30` }];
+            }
+            activePeriod = appSettings.activePeriod || appSettings.periods[0].name;
+            if (typeof syncActivePeriodSettings === 'function') syncActivePeriodSettings();
+
+            safeSetItem('appSettings_2026', appSettings);
+            safeSetItem('gradesData_2026_v22', gradesData);
+            safeSetItem('allStudentsData_2026_clean_v22', allStudentsData);
+            safeSetItem('schedulesByPeriod_2026_v22', schedulesByPeriod);
+            safeSetItem('globalNotes_2026_v22', globalNotes);
+
+            await pushAllToCloud(fbCurrentUser.uid);
+            setCloudBadgeState('synced', fbCurrentUser.email);
+
+            setupPeriodSelector();
+            generateTabs();
+            const valid = getActiveCoursesForPeriod(activePeriod);
+            activeCourse = valid[0] || Object.keys(allStudentsData)[0] || null;
+            switchCourse(activeCourse);
+            ui.dataManagementModal?.classList.remove('active');
+            showMessage('Versión restaurada y sincronizada en la nube.', 'success');
+        } catch (err) {
+            console.error('Error restaurando snapshot:', err);
+            showMessage('No se pudo restaurar ese punto de la nube.', 'error');
+        }
+    });
 }

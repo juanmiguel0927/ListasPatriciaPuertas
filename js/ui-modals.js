@@ -510,7 +510,10 @@ function handleAdvancedDelete() {
         ? Array.from(new Set([...appSettings.periods.map(p => p.name), ...Object.keys(gradesData)]))
         : [activePeriod];
 
-    showPasswordConfirm('Confirmar Limpieza Irreversible', () => {
+    showPasswordConfirm('Confirmar Limpieza Irreversible', async () => {
+        if (typeof createCloudSnapshot === 'function') {
+            await createCloudSnapshot('Antes de limpieza avanzada', { silent: true });
+        }
         targetPeriods.forEach(pName => {
             targetCourses.forEach(c => {
                 const cd = gradesData[pName]?.[c];

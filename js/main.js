@@ -495,6 +495,19 @@ function setupEventListeners() {
     on('dataManagementBtn', 'click', () => {
         if (ui.newSchoolYearInput) ui.newSchoolYearInput.value = new Date().getFullYear() + 1;
         ui.dataManagementModal.classList.add('active');
+        if (typeof loadCloudSnapshotsList === 'function') loadCloudSnapshotsList();
+    });
+    document.getElementById('createCloudSnapshotBtn')?.addEventListener('click', () => {
+        if (typeof createCloudSnapshot === 'function') createCloudSnapshot('Manual');
+    });
+    document.getElementById('refreshCloudSnapshotsBtn')?.addEventListener('click', () => {
+        if (typeof loadCloudSnapshotsList === 'function') loadCloudSnapshotsList();
+    });
+    document.getElementById('cloudSnapshotsList')?.addEventListener('click', e => {
+        const btn = e.target.closest('[data-action="restore-cloud-snapshot"]');
+        if (btn && typeof restoreCloudSnapshot === 'function') {
+            restoreCloudSnapshot(btn.dataset.snapshotId);
+        }
     });
     on('startNewYearBtn', 'click', () => {
         const yearVal = ui.newSchoolYearInput?.value;
