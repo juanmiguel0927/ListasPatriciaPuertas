@@ -91,7 +91,7 @@ function loadSettings() {
             { name: "Periodo 3", start: `${currentY}-08-17`, end: `${currentY}-12-04` }
         ],
         activePeriod: "Periodo 1",
-        gradeStructure: { cognitive: 2, procedural: 2, attitudinal: 2 },
+        gradeStructure: { cognitive: 3, procedural: 3, attitudinal: 3 },
         predefinedObs: [
             "Excelente participación",
             "No entregó la tarea",
