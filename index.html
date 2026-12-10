@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#3b82f6">
+    <title>Control de Calificaciones - 2026</title>
+    <link rel="icon" type="image/jpeg" href="ICO.jpeg" />
+    <link rel="manifest" href="manifest.json" />
+    <!-- Tailwind CSS (local offline) -->
+    <script src="vendor/tailwindcss.js"></script>
+    <script>tailwind.config = { darkMode: 'class' };</script>
+    <!-- FontAwesome para íconos (local offline) -->
+    <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css" />
+    <!-- Librerías para Exportar/Importar PDF y ZIP (local offline) -->
+    <script src="vendor/html2canvas.min.js"></script>
+    <script src="vendor/jspdf.umd.min.js"></script>
+    <script src="vendor/jszip.min.js"></script>
+    <script src="vendor/pdf.min.js"></script>
+    <!-- Chart.js para estadísticas (local offline) -->
+    <script src="vendor/chart.umd.min.js"></script>
+    <!-- Firebase Compat SDK (Sincronización en la Nube) -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js" defer></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js" defer></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js" defer></script>
+    <!-- Estilos personalizados -->
+    <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+    <!-- Pantalla de Entrada (Splash Screen - 5 segundos) -->
+    <div id="splashScreen" role="status" aria-label="Cargando Control de Calificaciones">
+        <div class="splash-ambient"></div>
+        <div class="splash-logo-wrap">
+            <img src="ICO.jpeg" alt="Control de Calificaciones" class="splash-logo-img" />
+        </div>
+        <h1 class="splash-title">Control de Calificaciones</h1>
+        <p class="splash-subtitle">Plataforma Académica Offline · <span id="splashYear"></span></p>
+        <div class="splash-progress-box">
+            <div class="splash-progress-track">
+                <div class="splash-progress-bar"></div>
+            </div>
+            <p id="splashStatusText" class="splash-status">Iniciando plataforma...</p>
+        </div>
+        <span class="splash-skip">Toca en cualquier lugar para omitir</span>
+    </div>
+
+    <!-- Pantalla de Bloqueo -->
+    <div id="lockScreen">
+        <div class="bg-white dark:bg-gray-800 p-8 rounded-xl shadow-2xl text-center max-w-sm w-[90%] mx-auto">
+            <div class="mb-4 text-6xl text-blue-500"><i class="fas fa-lock"></i></div>
+            <h2 class="text-2xl font-bold mb-2 text-gray-900 dark:text-white">Sistema Bloqueado</h2>
+            <p class="text-gray-500 dark:text-gray-300 mb-6">Ingresa tu clave de seguridad</p>
+            <input type="password" id="lockPassword" class="search-box text-center text-xl tracking-widest mb-4" placeholder="••••••••">
+            <button id="unlockBtn" class="action-button w-full bg-blue-600 border-none text-white text-lg py-2 rounded-lg">Desbloquear</button>
+            <p id="lockError" class="text-red-500 mt-2 hidden text-sm font-bold">Clave incorrecta</p>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- Banner Modo Solo Lectura -->
+        <div id="readOnlyBanner" class="hidden mb-4 p-3 rounded-xl bg-blue-600 text-white flex flex-wrap items-center justify-between gap-2 shadow-md">
+            <span class="text-xs sm:text-sm font-bold"><i class="fas fa-eye mr-2"></i> MODO SOLO LECTURA — Puedes consultar notas, gráficos y boletines sin modificar datos.</span>
+            <button type="button" id="exitReadOnlyBtn" class="bg-white text-blue-700 font-bold text-xs px-3 py-1.5 rounded-lg cursor-pointer border-none hover:bg-blue-50"><i class="fas fa-unlock mr-1"></i> Activar edición (PIN)</button>
+        </div>
+
+        <h1 class="text-2xl sm:text-3xl font-bold text-center mb-4 sm:mb-6">Control de Calificaciones</h1>
+        
+        <div class="flex flex-wrap justify-center items-center mb-4 gap-3">
+            <div class="flex items-center gap-2">
+                <label for="periodSelector" class="font-semibold text-sm">Periodo:</label>
+                <select id="periodSelector" class="search-box w-auto py-1 px-2"></select>
+            </div>
+            <button id="todayBtn" class="action-button px-3 py-1"><i class="fas fa-calendar-day"></i> Hoy</button>
+            <button type="button" id="cloudSyncBadge" class="cloud-badge cloud-login" title="Estado de sincronización en la nube"><i class="fas fa-cloud mr-1"></i><span>Conectar Nube</span></button>
+        </div>
+        
+        <div class="flex justify-center mb-3">
+            <button id="editScheduleBtn" class="text-sm text-blue-600 dark:text-blue-400 font-semibold border-none bg-transparent cursor-pointer hover:underline"><i class="fas fa-edit"></i> Editar Horario (Días)</button>
+        </div>
+        
+        <div id="tabNavigation" class="daily-schedule-container"></div>
+        <h2 id="courseTitle" class="text-xl sm:text-2xl font-bold text-center mb-2 flex items-center justify-center gap-2 flex-wrap"></h2>
+        <div id="courseInfo" class="text-center text-sm text-gray-500 dark:text-gray-300 mb-4"></div>
+
+        <!-- PANEL DE HERRAMIENTAS OPTIMIZADO (Cuadrícula 5x2 / 10x1) -->
+        <div class="bg-gray-100 dark:bg-gray-800 p-3 sm:p-4 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm flex flex-col xl:flex-row items-center gap-4 mb-6">
+            
+            <!-- Buscador sin lupa superpuesta -->
+            <div class="w-full xl:w-64 shrink-0">
+                <input type="text" id="searchBox" class="search-box w-full px-4 py-3 bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-600 shadow-sm" placeholder="Buscar alumno..." spellcheck="false">
+            </div>
+
+            <!-- Botones: 3 por fila en celular, 5x2 en tablet, 10x1 en escritorio grande -->
+            <div class="w-full flex-grow">
+                <div class="grid grid-cols-3 sm:grid-cols-5 xl:grid-cols-10 gap-2 w-full">
+                    <button id="lockBtn" class="tool-btn btn-dark"><i class="fas fa-lock"></i><span>Bloquear</span></button>
+                    <button id="advancedCleanBtn" class="tool-btn btn-red"><i class="fas fa-trash-alt"></i><span>Borrar</span></button>
+                    <button id="rankingBtn" class="tool-btn"><i class="fas fa-trophy"></i><span>Ranking</span></button>
+                    <button id="detailedStatsBtn" class="tool-btn"><i class="fas fa-chart-pie"></i><span>Gráficos</span></button>
+                    <button id="studentCountBtn" class="tool-btn"><i class="fas fa-users"></i><span>Conteo</span></button>
+                    
+                    <button id="voiceInputBtn" class="tool-btn btn-indigo"><i class="fas fa-microphone-alt"></i><span>Voz</span></button>
+                    <button id="bulletinBtn" class="tool-btn"><i class="fas fa-id-card"></i><span>Boletines</span></button>
+                    <button id="exportCsvBtn" class="tool-btn"><i class="fas fa-file-csv"></i><span>Exportar</span></button>
+                    <button id="importStudentsBtn" class="tool-btn"><i class="fas fa-user-plus"></i><span>Alumnos</span></button>
+                    <button id="dataManagementBtn" class="tool-btn"><i class="fas fa-database"></i><span>Datos</span></button>
+                    
+                    <input type="file" id="importFile" class="hidden" accept=".pdf,.txt,.csv,application/pdf" multiple>
+                    <input type="file" id="importJsonFile" class="hidden" accept=".json,application/json">
+                </div>
+            </div>
+
+            <!-- Ajustes y Tema -->
+            <div class="flex items-center justify-center gap-4 w-full xl:w-auto border-t xl:border-t-0 xl:border-l border-gray-300 dark:border-gray-600 pt-3 xl:pt-0 xl:pl-4 shrink-0 h-full">
+                <i id="settingsBtn" class="fas fa-cog text-2xl cursor-pointer text-gray-500 hover:text-blue-500 transition-colors" title="Configuración"></i>
+                <label class="toggle-switch" title="Modo Oscuro"><input type="checkbox" id="darkModeToggle"><span class="slider"></span></label>
+            </div>
+        </div>
+
+        <div id="backupStatusBanner" class="hidden mb-3 px-3 py-2 rounded-lg text-xs bg-amber-50 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 text-center"></div>
+
+        <div id="statsPanel" class="stats-panel"></div>
+
+        <!-- Selector de vista de tabla -->
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="viewPlatformBtn" class="view-mode-btn active"><i class="fas fa-table mr-1"></i> Vista Plataforma Final</button>
+                <button type="button" id="viewAttendanceBtn" class="view-mode-btn"><i class="fas fa-calendar-check mr-1"></i> Mostrar Asistencia</button>
+                <button type="button" id="toggleLogrosPanelBtn" class="view-mode-btn"><i class="fas fa-award mr-1"></i> Códigos de Logros (L1-L3)</button>
+                <button type="button" id="sismacSyncBtn" class="view-mode-btn !bg-emerald-600 !text-white !border-emerald-600 hover:opacity-90"><i class="fas fa-bolt mr-1"></i> Copiar / Pegar SISMAC</button>
+                <button type="button" id="shareReadOnlyBtn" class="view-mode-btn !bg-sky-600 !text-white !border-sky-600 hover:opacity-90"><i class="fas fa-share-alt mr-1"></i> Compartir (Solo Lectura)</button>
+                <button type="button" id="undoBtn" class="view-mode-btn" disabled title="Nada para deshacer"><i class="fas fa-undo mr-1"></i> Deshacer</button>
+            </div>
+            <span class="text-xs text-gray-500 dark:text-gray-400">Haz clic en cualquier casilla L1/L2/L3 o N1/N2/N3 para editar</span>
+        </div>
+
+        <!-- Filtros rápidos -->
+        <div id="quickFilterBar" class="flex flex-wrap items-center gap-1.5 mb-3">
+            <button type="button" class="filter-chip active" data-filter="all">Todos</button>
+            <button type="button" class="filter-chip" data-filter="risk"><i class="fas fa-exclamation-triangle mr-1 text-red-500"></i>En riesgo (&lt;3.0)</button>
+            <button type="button" class="filter-chip" data-filter="no_grades"><i class="fas fa-minus-circle mr-1 text-gray-400"></i>Sin notas</button>
+            <button type="button" class="filter-chip" data-filter="with_obs"><i class="fas fa-comment mr-1 text-amber-500"></i>Con observaciones</button>
+            <button type="button" class="filter-chip" data-filter="high_abs"><i class="fas fa-user-times mr-1 text-orange-500"></i>+3 fallas</button>
+        </div>
+
+        <!-- Panel de Códigos de Logros (L1, L2, L3) por Desempeño -->
+        <div id="logrosConfigPanel" class="hidden mb-4 p-3 sm:p-4 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-gray-800/90 text-xs sm:text-sm">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <h4 class="font-bold text-blue-800 dark:text-blue-300"><i class="fas fa-award mr-1"></i> Especifique códigos de logros de acuerdo al desempeño del alumno por cada aspecto</h4>
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                    <label class="font-semibold">Calcular según:</label>
+                    <select id="logrosCalcMode" class="search-box w-auto py-1 px-2 text-xs">
+                        <option value="aspect">Cada aspecto (L1=Cog, L2=Pro, L3=Act)</option>
+                        <option value="def">Definitiva general</option>
+                    </select>
+                </div>
+            </div>
+            <div class="space-y-2">
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 items-center">
+                    <span class="font-bold text-blue-700 dark:text-blue-300 col-span-2 sm:col-span-1">L1 (Cognitivo):</span>
+                    <label class="flex items-center gap-1"><span class="whitespace-nowrap">Bajo (1-2.99):</span><input type="text" data-logro-slot="L1" data-logro-nivel="Bajo" class="logros-cfg-input search-box py-1 px-2 text-center text-xs" placeholder="Cód."></label>
+                    <label class="flex items-center gap-1"><span class="whitespace-nowrap">Básico (3-3.99):</span><input type="text" data-logro-slot="L1" data-logro-nivel="Basico" class="logros-cfg-input search-box py-1 px-2 text-center text-xs" placeholder="Cód."></label>
+                    <label class="flex items-center gap-1"><span class="whitespace-nowrap">Alto (4-4.59):</span><input type="text" data-logro-slot="L1" data-logro-nivel="Alto" class="logros-cfg-input search-box py-1 px-2 text-center text-xs" placeholder="Cód."></label>
+                    <label class="flex items-center gap-1"><span class="whitespace-nowrap">Sup. (4.6-5):</span><input type="text" data-logro-slot="L1" data-logro-nivel="Superior" class="logros-cfg-input search-box py-1 px-2 text-center text-xs" placeholder="Cód."></label>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 items-center">
+                    <span class="font-bold text-emerald-700 dark:text-emerald-300 col-span-2 sm:col-span-1">L2 (Procedimental):</span>
+                    <label class="flex items-center gap-1"><span class="whitespace-nowrap">Bajo (1-2.99):</span><input type="text" data-logro-slot="L2" data-logro-nivel="Bajo" class="logros-cfg-input search-box py-1 px-2 text-center text-xs" placeholder="Cód."></label>
+                    <label class="flex items-center gap-1"><span class="whitespace-nowrap">Básico (3-3.99):</span><input type="text" data-logro-slot="L2" data-logro-nivel="Basico" class="logros-cfg-input search-box py-1 px-2 text-center text-xs" placeholder="Cód."></label>
+                    <label class="flex items-center gap-1"><span class="whitespace-nowrap">Alto (4-4.59):</span><input type="text" data-logro-slot="L2" data-logro-nivel="Alto" class="logros-cfg-input search-box py-1 px-2 text-center text-xs" placeholder="Cód."></label>
+                    <label class="flex items-center gap-1"><span class="whitespace-nowrap">Sup. (4.6-5):</span><input type="text" data-logro-slot="L2" data-logro-nivel="Superior" class="logros-cfg-input search-box py-1 px-2 text-center text-xs" placeholder="Cód."></label>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 items-center">
+                    <span class="font-bold text-orange-700 dark:text-orange-300 col-span-2 sm:col-span-1">L3 (Actitudinal):</span>
+                    <label class="flex items-center gap-1"><span class="whitespace-nowrap">Bajo (1-2.99):</span><input type="text" data-logro-slot="L3" data-logro-nivel="Bajo" class="logros-cfg-input search-box py-1 px-2 text-center text-xs" placeholder="Cód."></label>
+                    <label class="flex items-center gap-1"><span class="whitespace-nowrap">Básico (3-3.99):</span><input type="text" data-logro-slot="L3" data-logro-nivel="Basico" class="logros-cfg-input search-box py-1 px-2 text-center text-xs" placeholder="Cód."></label>
+                    <label class="flex items-center gap-1"><span class="whitespace-nowrap">Alto (4-4.59):</span><input type="text" data-logro-slot="L3" data-logro-nivel="Alto" class="logros-cfg-input search-box py-1 px-2 text-center text-xs" placeholder="Cód."></label>
+                    <label class="flex items-center gap-1"><span class="whitespace-nowrap">Sup. (4.6-5):</span><input type="text" data-logro-slot="L3" data-logro-nivel="Superior" class="logros-cfg-input search-box py-1 px-2 text-center text-xs" placeholder="Cód."></label>
+                </div>
+            </div>
+            <div class="flex flex-wrap justify-end gap-2 mt-3 pt-2 border-t border-blue-200 dark:border-gray-700">
+                <button type="button" id="copyLogrosToGradeBtn" class="action-button bg-indigo-600 text-xs py-1.5"><i class="fas fa-copy mr-1"></i> Aplicar a todo el grado</button>
+                <button type="button" id="clearLogrosManualBtn" class="action-button bg-gray-600 text-xs py-1.5">Restablecer a automáticos</button>
+                <button type="button" id="applyLogrosToAllBtn" class="action-button bg-blue-600 text-xs py-1.5"><i class="fas fa-magic mr-1"></i> Fijar códigos calculados</button>
+            </div>
+        </div>
+
+        <div id="attendanceTableContainer" class="table-container"></div>
+        
+        <!-- Modales -->
+        <div id="generalObsModal" class="modal-overlay">
+            <div class="modal-content">
+                <h3 class="text-lg sm:text-xl font-bold mb-4">Diario / General - <span id="genObsCourseName"></span></h3>
+                <div id="genObsHistory" class="mb-4 p-2 border rounded max-h-40 overflow-y-auto border-gray-300 dark:border-gray-600"></div>
+                <textarea id="genObsTextarea" placeholder="Escribir comentario o incidencia..." spellcheck="true"></textarea>
+                <div class="flex justify-end gap-2 mt-4">
+                    <button class="action-button close-modal-btn">Cerrar</button>
+                    <button id="saveGenObs" class="action-button bg-blue-600">Guardar</button>
+                </div>
+            </div>
+        </div>
+        
+        <div id="studentCountModal" class="modal-overlay">
+            <div class="modal-content">
+                <h3 class="text-lg sm:text-xl font-bold mb-4">Conteo de Estudiantes</h3>
+                <div id="studentCountContent"></div>
+                <div class="flex justify-end gap-2 mt-4"><button class="action-button close-modal-btn">Cerrar</button></div>
+            </div>
+        </div>
+
+        <div id="detailedStatsModal" class="modal-overlay">
+            <div class="modal-content max-w-4xl">
+                <h3 class="text-lg sm:text-xl font-bold mb-4">Estadísticas del Curso</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div><h4 class="font-bold mb-2 text-sm text-gray-600 dark:text-gray-300">Promedio Histórico</h4><div class="h-48 sm:h-64"><canvas id="detailedPeriodChart"></canvas></div></div>
+                    <div><h4 class="font-bold mb-2 text-sm text-red-600 dark:text-red-400">Riesgo Académico (Def < 3.0)</h4><div id="riskList" class="max-h-48 sm:max-h-64 overflow-y-auto border p-2 rounded text-sm bg-red-50 dark:bg-red-900/20 text-red-800 dark:text-red-200"></div></div>
+                    <div class="md:col-span-2"><h4 class="font-bold mb-2 text-sm text-yellow-600 dark:text-yellow-400">Ausentismo Crítico (> 3 Fallas)</h4><div id="absenceList" class="max-h-32 sm:max-h-48 overflow-y-auto border p-2 rounded text-sm bg-yellow-50 dark:bg-yellow-900/20 text-yellow-800 dark:text-yellow-200"></div></div>
+                </div>
+                <div class="flex justify-end gap-2 mt-6"><button class="action-button close-modal-btn">Cerrar</button></div>
+            </div>
+        </div>
+        
+        <div id="obsModal" class="modal-overlay">
+            <div class="modal-content">
+                <h3 class="text-lg sm:text-xl font-bold mb-4">Observaciones: <span id="obsStudentName" class="text-blue-600 dark:text-blue-400"></span></h3>
+                <div id="obsHistory" class="mb-4 p-2 border rounded max-h-40 overflow-y-auto border-gray-300 dark:border-gray-600"></div>
+                <div class="mb-3"><h4 class="font-semibold text-xs mb-1 text-gray-500">Respuestas Rápidas</h4><div id="predefinedObs" class="flex flex-wrap gap-1"></div></div>
+                <textarea id="obsTextarea" placeholder="Nueva observación..." spellcheck="true"></textarea>
+                <div class="flex justify-end gap-2 mt-4">
+                    <button class="action-button close-modal-btn">Cerrar</button>
+                    <button id="saveObs" class="action-button bg-blue-600">Añadir</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="editObsModal" class="modal-overlay">
+            <div class="modal-content">
+                <h3 class="text-lg font-bold mb-4">Editar Observación</h3>
+                <textarea id="editObsTextarea" spellcheck="true"></textarea>
+                <div class="flex justify-end gap-2 mt-4">
+                    <button class="action-button close-modal-btn">Cancelar</button>
+                    <button id="saveEditObs" class="action-button bg-blue-600">Actualizar</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="dateNoteModal" class="modal-overlay">
+            <div class="modal-content">
+                <h3 class="text-lg font-bold mb-4">Bitácora: <span id="dateNoteDate" class="text-blue-600"></span></h3>
+                <textarea id="dateNoteTextarea" placeholder="Ej. Examen final, salida pedagógica, etc." spellcheck="true"></textarea>
+                <div class="flex justify-end gap-2 mt-4"><button class="action-button close-modal-btn">Cerrar</button><button id="saveDateNote" class="action-button bg-blue-600">Guardar</button></div>
+            </div>
+        </div>
+
+        <div id="gradeNoteModal" class="modal-overlay">
+            <div class="modal-content">
+                <h3 class="text-lg font-bold mb-4">Detalle de Actividad: <span id="gradeNoteTitle" class="text-blue-600"></span></h3>
+                <textarea id="gradeNoteTextarea" placeholder="Descripción de la actividad evaluada..." spellcheck="true"></textarea>
+                <div class="flex justify-end gap-2 mt-4"><button class="action-button close-modal-btn">Cerrar</button><button id="saveGradeNote" class="action-button bg-blue-600">Guardar</button></div>
+            </div>
+        </div>
+
+        <div id="passwordConfirmModal" class="modal-overlay" style="z-index: 1000;">
+            <div class="modal-content max-w-sm">
+                <h3 id="passwordConfirmTitle" class="text-xl font-bold mb-4 text-red-600">Autenticación Requerida</h3>
+                <p class="mb-4 text-sm">Ingresa el PIN de seguridad para confirmar esta acción destructiva.</p>
+                <input type="password" id="passwordInput" class="search-box text-center tracking-widest text-lg" placeholder="••••••••">
+                <div id="passwordErrorMsg" class="text-red-500 text-xs mt-2 hidden font-bold">PIN Incorrecto.</div>
+                <div class="flex justify-end gap-2 mt-6"><button class="action-button close-modal-btn">Cancelar</button><button id="confirmPasswordBtn" class="action-button bg-red-600">Proceder</button></div>
+            </div>
+        </div>
+
+        <div id="groupGradeModal" class="modal-overlay">
+            <div class="modal-content max-w-sm">
+                <h3 class="text-lg font-bold mb-2">Nota Masiva: <span id="groupGradeComponent" class="text-blue-600"></span></h3>
+                <p class="mb-4 text-sm text-gray-500">Se asignará a <strong id="groupGradeStudentCount" class="text-gray-900 dark:text-white">0</strong> estudiantes.</p>
+                <input type="number" id="groupGradeInput" class="search-box text-center text-xl" placeholder="1.0 - 5.0" min="1" max="5" step="0.1">
+                <div class="flex justify-end gap-2 mt-6"><button class="action-button close-modal-btn">Cancelar</button><button id="saveGroupGrade" class="action-button bg-blue-600">Aplicar</button></div>
+            </div>
+        </div>
+
+        <div id="advancedDeleteModal" class="modal-overlay">
+            <div class="modal-content max-w-2xl">
+                <h3 class="text-xl font-bold mb-4 text-red-600"><i class="fas fa-exclamation-triangle mr-2"></i> Limpieza Avanzada de Datos</h3>
+                <div class="space-y-4 max-h-[65vh] overflow-y-auto pr-1">
+                    <!-- 1. Alcance de alumnos / cursos -->
+                    <div class="p-3 bg-gray-50 dark:bg-gray-800 rounded border border-gray-200 dark:border-gray-600">
+                        <h4 class="font-semibold mb-2 text-sm">1. ¿A quiénes aplicar?</h4>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+                            <label class="flex items-center cursor-pointer"><input type="radio" name="adv-delete-scope" value="selected" checked class="mr-2"> Alumnos seleccionados (<span id="advDeleteSelectedCount" class="font-bold">0</span>)</label>
+                            <label class="flex items-center cursor-pointer"><input type="radio" name="adv-delete-scope" value="current_course" class="mr-2"> Todo el curso (<span id="advDeleteCourseName" class="font-bold"></span>)</label>
+                            <label class="flex items-center cursor-pointer"><input type="radio" name="adv-delete-scope" value="specific_courses" class="mr-2"> Cursos específicos</label>
+                            <label class="flex items-center text-red-500 font-semibold cursor-pointer"><input type="radio" name="adv-delete-scope" value="all_courses" class="mr-2"> TODOS los cursos</label>
+                        </div>
+                        <div id="advDeleteCoursesBox" class="hidden mt-3 pt-2 border-t border-gray-200 dark:border-gray-600">
+                            <div class="flex justify-between items-center mb-1">
+                                <span class="text-xs text-gray-500 dark:text-gray-300">Selecciona los cursos:</span>
+                                <div class="flex gap-2">
+                                    <button type="button" id="advSelectAllCourses" class="text-xs text-blue-600 dark:text-blue-400 hover:underline">Todos</button>
+                                    <button type="button" id="advClearAllCourses" class="text-xs text-red-600 dark:text-red-400 hover:underline">Ninguno</button>
+                                </div>
+                            </div>
+                            <div id="advDeleteCoursesList" class="grid grid-cols-3 sm:grid-cols-5 gap-2 max-h-28 overflow-y-auto p-2 rounded bg-white dark:bg-gray-900 border dark:border-gray-700 text-xs"></div>
+                        </div>
+                    </div>
+
+                    <!-- 2. Periodo -->
+                    <div class="p-3 bg-gray-50 dark:bg-gray-800 rounded border border-gray-200 dark:border-gray-600">
+                        <h4 class="font-semibold mb-2 text-sm">2. ¿En qué periodo?</h4>
+                        <div class="flex flex-wrap gap-4 text-sm">
+                            <label class="flex items-center cursor-pointer"><input type="radio" name="adv-delete-period" value="current" checked class="mr-2"> Solo periodo actual (<span id="advDeletePeriodName" class="font-bold"></span>)</label>
+                            <label class="flex items-center text-red-500 font-semibold cursor-pointer"><input type="radio" name="adv-delete-period" value="all" class="mr-2"> Todos los periodos</label>
+                        </div>
+                    </div>
+
+                    <!-- 3. Qué borrar (detallado) -->
+                    <div class="p-3 bg-gray-50 dark:bg-gray-800 rounded border border-gray-200 dark:border-gray-600 space-y-3">
+                        <h4 class="font-semibold text-sm">3. ¿Qué borrar exactamente?</h4>
+
+                        <!-- Notas -->
+                        <div class="border border-gray-200 dark:border-gray-700 rounded p-2.5 bg-white/60 dark:bg-gray-900/40">
+                            <label class="flex items-center font-bold text-red-500 cursor-pointer text-sm">
+                                <input type="checkbox" id="adv-del-grades" class="mr-2 h-4 w-4"> Calificaciones (Notas)
+                            </label>
+                            <div id="advGradesDetails" class="hidden mt-2 pl-6 space-y-2 text-xs">
+                                <div class="flex flex-wrap gap-4">
+                                    <label class="flex items-center cursor-pointer"><input type="radio" name="adv-grades-mode" value="all" checked class="mr-1.5"> Todas las notas</label>
+                                    <label class="flex items-center cursor-pointer"><input type="radio" name="adv-grades-mode" value="specific" class="mr-1.5"> Componentes / columnas específicas</label>
+                                </div>
+                                <div id="advGradeComponentsBox" class="hidden space-y-2 pt-1">
+                                    <div class="flex flex-wrap gap-3 pb-1 border-b border-gray-200 dark:border-gray-700">
+                                        <label class="flex items-center font-semibold cursor-pointer"><input type="checkbox" data-grade-group="cognitive" class="adv-grade-group mr-1"> Todo Cognitivo</label>
+                                        <label class="flex items-center font-semibold cursor-pointer"><input type="checkbox" data-grade-group="procedural" class="adv-grade-group mr-1"> Todo Procedimental</label>
+                                        <label class="flex items-center font-semibold cursor-pointer"><input type="checkbox" data-grade-group="attitudinal" class="adv-grade-group mr-1"> Todo Actitudinal</label>
+                                    </div>
+                                    <div id="advGradeComponentsList" class="grid grid-cols-3 sm:grid-cols-6 gap-1.5"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Asistencia -->
+                        <div class="border border-gray-200 dark:border-gray-700 rounded p-2.5 bg-white/60 dark:bg-gray-900/40">
+                            <label class="flex items-center font-bold text-amber-500 cursor-pointer text-sm">
+                                <input type="checkbox" id="adv-del-attendance" class="mr-2 h-4 w-4"> Asistencia
+                            </label>
+                            <div id="advAttendanceDetails" class="hidden mt-2 pl-6 space-y-2 text-xs">
+                                <div class="flex flex-wrap gap-3">
+                                    <label class="flex items-center cursor-pointer"><input type="radio" name="adv-att-mode" value="all" checked class="mr-1.5"> Toda la asistencia</label>
+                                    <label class="flex items-center cursor-pointer"><input type="radio" name="adv-att-mode" value="dates" class="mr-1.5"> Fechas específicas</label>
+                                    <label class="flex items-center cursor-pointer"><input type="radio" name="adv-att-mode" value="status" class="mr-1.5"> Solo un estado</label>
+                                </div>
+                                <div id="advAttDatesBox" class="hidden pt-1">
+                                    <div id="advAttDatesList" class="grid grid-cols-3 sm:grid-cols-5 gap-1.5 max-h-24 overflow-y-auto p-1.5 rounded bg-white dark:bg-gray-900 border dark:border-gray-700"></div>
+                                </div>
+                                <div id="advAttStatusBox" class="hidden flex flex-wrap gap-3 pt-1">
+                                    <label class="flex items-center cursor-pointer text-green-600 dark:text-green-400"><input type="checkbox" class="adv-att-status mr-1" value="true"> Asistencias (✓)</label>
+                                    <label class="flex items-center cursor-pointer text-red-600 dark:text-red-400"><input type="checkbox" class="adv-att-status mr-1" value="false"> Faltas (✗)</label>
+                                    <label class="flex items-center cursor-pointer text-indigo-600 dark:text-indigo-400"><input type="checkbox" class="adv-att-status mr-1" value="excused"> Excusas (E)</label>
+                                    <label class="flex items-center cursor-pointer text-amber-600 dark:text-amber-400"><input type="checkbox" class="adv-att-status mr-1" value="late"> Tardanzas (T)</label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Observaciones -->
+                        <div class="border border-gray-200 dark:border-gray-700 rounded p-2.5 bg-white/60 dark:bg-gray-900/40">
+                            <label class="flex items-center font-bold text-blue-500 cursor-pointer text-sm">
+                                <input type="checkbox" id="adv-del-obs" class="mr-2 h-4 w-4"> Observaciones de estudiantes
+                            </label>
+                        </div>
+
+                        <!-- Bitácoras y metadatos -->
+                        <div class="border border-gray-200 dark:border-gray-700 rounded p-2.5 bg-white/60 dark:bg-gray-900/40">
+                            <label class="flex items-center font-bold text-gray-700 dark:text-gray-200 cursor-pointer text-sm">
+                                <input type="checkbox" id="adv-del-metadata" class="mr-2 h-4 w-4"> Bitácoras, actividades y diario
+                            </label>
+                            <div id="advMetaDetails" class="hidden mt-2 pl-6 flex flex-wrap gap-3 text-xs">
+                                <label class="flex items-center cursor-pointer"><input type="checkbox" id="adv-meta-dates" checked class="mr-1"> Bitácoras de fecha</label>
+                                <label class="flex items-center cursor-pointer"><input type="checkbox" id="adv-meta-columns" checked class="mr-1"> Detalles de actividad (C/P/A)</label>
+                                <label class="flex items-center cursor-pointer text-red-500"><input type="checkbox" id="adv-meta-global" class="mr-1"> Diario general</label>
+                            </div>
+                        </div>
+
+                        <!-- Eliminar estudiantes de la lista -->
+                        <div class="border border-red-300 dark:border-red-800 rounded p-2.5 bg-red-50/70 dark:bg-red-900/20">
+                            <label class="flex items-center font-bold text-red-600 dark:text-red-400 cursor-pointer text-sm">
+                                <input type="checkbox" id="adv-del-students" class="mr-2 h-4 w-4"> Eliminar estudiantes de la lista del curso
+                            </label>
+                            <p class="text-xs text-red-600/80 dark:text-red-300/80 pl-6 mt-1">Quita a los alumnos del listado (y sus registros en los periodos elegidos).</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Resumen en vivo -->
+                <div id="advDeleteSummary" class="mt-4 p-2.5 text-xs bg-yellow-100 dark:bg-yellow-900/40 text-yellow-900 dark:text-yellow-100 border border-yellow-300 dark:border-yellow-700 rounded">
+                    Selecciona qué deseas borrar para ver el resumen antes de confirmar con tu PIN.
+                </div>
+                <div class="flex justify-end gap-2 mt-5">
+                    <button class="action-button close-modal-btn">Cancelar</button>
+                    <button id="confirmAdvancedDeleteBtn" class="action-button bg-red-600">Ejecutar Limpieza</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="settingsModal" class="modal-overlay">
+            <div class="modal-content max-w-2xl">
+                <h3 class="text-xl font-bold mb-4"><i class="fas fa-cog mr-2"></i> Configuración del Sistema</h3>
+                <div class="space-y-5 max-h-[60vh] overflow-y-auto pr-2">
+                    <div class="bg-gray-50 dark:bg-gray-800 p-3 rounded border dark:border-gray-600">
+                        <h4 class="font-bold mb-3 text-sm text-gray-700 dark:text-gray-300">Datos Principales</h4>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div><label class="text-xs font-semibold">Docente:</label><input type="text" id="professorNameInput" class="search-box"></div>
+                            <div><label class="text-xs font-semibold">Asignatura:</label><input type="text" id="subjectNameInput" class="search-box"></div>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-gray-50 dark:bg-gray-800 p-3 rounded border dark:border-gray-600">
+                        <h4 class="font-bold mb-2 text-sm text-purple-600 dark:text-purple-400">Cursos Visibles</h4>
+                        <p class="text-xs text-gray-500 mb-3">Desmarca los salones que no dictas para ocultarlos de tu interfaz.</p>
+                        <div id="courseVisibilityList" class="grid grid-cols-3 sm:grid-cols-5 gap-2 max-h-32 overflow-y-auto p-2 border rounded bg-white dark:bg-gray-900 text-sm"></div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="bg-gray-50 dark:bg-gray-800 p-3 rounded border dark:border-gray-600">
+                            <h4 class="font-bold mb-3 text-sm text-gray-700 dark:text-gray-300">Cantidad de Notas</h4>
+                            <div class="grid grid-cols-3 gap-2">
+                                <div><label class="text-xs font-semibold">Cog:</label><input type="number" id="cognitiveCount" class="search-box text-center" min="1" max="10"></div>
+                                <div><label class="text-xs font-semibold">Pro:</label><input type="number" id="proceduralCount" class="search-box text-center" min="1" max="10"></div>
+                                <div><label class="text-xs font-semibold">Act:</label><input type="number" id="attitudinalCount" class="search-box text-center" min="1" max="10"></div>
+                            </div>
+                        </div>
+                        <div class="bg-gray-50 dark:bg-gray-800 p-3 rounded border dark:border-gray-600">
+                            <h4 class="font-bold mb-3 text-sm text-gray-700 dark:text-gray-300">Porcentajes (%)</h4>
+                            <div class="grid grid-cols-3 gap-2">
+                                <div><label class="text-xs font-semibold">Cog:</label><input type="number" id="cognitivePercentage" class="search-box text-center"></div>
+                                <div><label class="text-xs font-semibold">Pro:</label><input type="number" id="proceduralPercentage" class="search-box text-center"></div>
+                                <div><label class="text-xs font-semibold">Act:</label><input type="number" id="attitudinalPercentage" class="search-box text-center"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-gray-50 dark:bg-gray-800 p-3 rounded border dark:border-gray-600">
+                        <h4 class="font-bold mb-3 text-sm text-gray-700 dark:text-gray-300">Calendario Académico</h4>
+                        <div id="periodsList" class="space-y-2 mb-3"></div>
+                        <div class="flex gap-2"><input type="text" id="newPeriodName" class="search-box flex-grow text-sm" placeholder="Nombrar nuevo periodo"><button id="addPeriodBtn" class="action-button bg-green-600 text-white px-4">+</button></div>
+                    </div>
+
+                    <div class="bg-gray-50 dark:bg-gray-800 p-3 rounded border dark:border-gray-600">
+                        <h4 class="font-bold mb-3 text-sm text-red-600 dark:text-red-400"><i class="fas fa-key mr-1"></i> Seguridad (Cambiar PIN)</h4>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3">
+                            <input type="password" id="currentPinInput" class="search-box text-sm" placeholder="PIN actual">
+                            <input type="password" id="newPinInput" class="search-box text-sm" placeholder="Nuevo PIN (mín. 4)">
+                            <input type="password" id="confirmPinInput" class="search-box text-sm" placeholder="Confirmar PIN">
+                        </div>
+                        <button id="changePinBtn" type="button" class="action-button bg-indigo-600 text-white w-full sm:w-auto">Actualizar PIN</button>
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 mt-6 pt-4 border-t border-gray-300 dark:border-gray-600"><button class="action-button close-modal-btn">Cancelar</button><button id="saveSettingsBtn" class="action-button bg-blue-600">Guardar Todo</button></div>
+            </div>
+        </div>
+        
+        <div id="courseManagementModal" class="modal-overlay">
+            <div class="modal-content max-w-md">
+                <h3 class="text-xl font-bold mb-4">Alumnos: <span id="courseManagementTitle" class="text-blue-600"></span></h3>
+                <div id="studentManagementList" class="space-y-1 max-h-60 overflow-y-auto border p-2 rounded mb-4 text-sm bg-gray-50 dark:bg-gray-800 border-gray-300 dark:border-gray-600"></div>
+                <div class="flex gap-2"><input type="text" id="newStudentName" class="search-box flex-grow text-sm" placeholder="APELLIDOS NOMBRES" spellcheck="false" style="text-transform: uppercase;"><button id="addStudentBtn" class="action-button bg-green-600">+</button></div>
+                <div class="flex justify-end mt-6"><button class="action-button close-modal-btn w-full">Finalizar</button></div>
+            </div>
+        </div>
+
+        <div id="scheduleModal" class="modal-overlay">
+            <div class="modal-content max-w-4xl">
+                <h3 class="text-xl font-bold mb-2">📅 Horario Escolar</h3>
+                <p class="text-sm mb-4 text-gray-500">Define qué cursos ves en cada día durante el <strong><span id="schedulePeriodTitle" class="text-blue-600"></span></strong>.</p>
+                <div id="scheduleGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3"></div>
+                <div class="flex justify-end gap-2 mt-6"><button class="action-button close-modal-btn">Cancelar</button><button id="saveScheduleBtn" class="action-button bg-blue-600">Fijar Horario</button></div>
+            </div>
+        </div>
+
+        <div id="studentReportModal" class="modal-overlay">
+            <div class="modal-content max-w-3xl">
+                <div id="studentReportContent"></div>
+                <div class="flex justify-end gap-2 mt-6 pt-4 border-t dark:border-gray-600 no-print"><button class="action-button close-modal-btn">Cerrar</button><button id="printStudentReportBtn" class="action-button bg-blue-600"><i class="fas fa-print mr-2"></i>Imprimir Ficha</button></div>
+            </div>
+        </div>
+
+        <div id="bulletinModal" class="modal-overlay">
+            <div class="modal-content max-w-4xl">
+                <div id="bulletinContent" class="flex justify-center bg-gray-200 dark:bg-gray-900 p-2 sm:p-4 rounded overflow-auto"></div>
+                <div class="flex justify-end gap-2 mt-6 pt-4 border-t dark:border-gray-600 no-print"><button class="action-button close-modal-btn">Cerrar</button><button id="downloadPngBtn" class="action-button bg-green-600"><i class="fas fa-image mr-2"></i> Imagen</button><button id="downloadPdfBtn" class="action-button bg-red-600"><i class="fas fa-file-pdf mr-2"></i> PDF</button></div>
+            </div>
+        </div>
+        
+        <div id="exportModal" class="modal-overlay">
+            <div class="modal-content max-w-md">
+                <h3 class="text-xl font-bold mb-4"><i class="fas fa-file-csv mr-2"></i> Generar Archivo Excel/CSV</h3>
+                <div class="flex flex-col gap-3">
+                    <button id="exportCurrentBtn" class="action-button bg-green-600 w-full justify-start pl-4">Exportar solo este curso</button>
+                    <button id="exportAllBtn" class="action-button bg-blue-600 w-full justify-start pl-4">Exportar todos los cursos</button>
+                    <div class="mt-4 border-t pt-4 dark:border-gray-600">
+                        <h4 class="font-semibold mb-2 text-sm text-left">Selección Específica:</h4>
+                        <div id="courseSelectionCheckboxes" class="grid grid-cols-3 gap-2 max-h-32 overflow-y-auto p-2 border rounded text-sm bg-gray-50 dark:bg-gray-800"></div>
+                        <button id="exportSelectedBtn" class="action-button w-full mt-3">Exportar Selección</button>
+                    </div>
+                </div>
+                <div class="flex justify-end mt-6"><button class="action-button close-modal-btn">Cerrar</button></div>
+            </div>
+        </div>
+
+        <div id="dataManagementModal" class="modal-overlay">
+            <div class="modal-content max-w-lg">
+                <h3 class="text-xl font-bold mb-4"><i class="fas fa-database mr-2"></i> Resguardo y Año Escolar</h3>
+                <div class="space-y-4 max-h-[68vh] overflow-y-auto pr-1">
+                    <div class="bg-blue-50 dark:bg-blue-900/30 border-l-4 border-blue-500 text-blue-800 dark:text-blue-200 p-3 text-sm rounded-r">
+                        <p class="font-bold">Crear Copia (Exportar)</p>
+                        <p class="text-xs mb-2">Descarga un archivo .json con toda tu configuración, listas, notas, logros y asistencias.</p>
+                        <button id="exportJsonBtn" class="action-button w-full bg-blue-600 text-white py-2"><i class="fas fa-download mr-2"></i>Descargar Backup</button>
+                    </div>
+
+                    <div class="bg-yellow-50 dark:bg-yellow-900/30 border-l-4 border-yellow-500 text-yellow-800 dark:text-yellow-200 p-3 text-sm rounded-r">
+                        <p class="font-bold">Restaurar Copia (Importar)</p>
+                        <p class="text-xs mb-2">Carga un archivo .json previamente descargado. <strong class="text-red-600 dark:text-red-400">Reemplazará los datos actuales.</strong></p>
+                        <button id="importJsonBtn" class="action-button w-full bg-green-600 text-white py-2"><i class="fas fa-upload mr-2"></i>Subir Archivo de Backup</button>
+                    </div>
+
+                    <!-- Asistente de Nuevo Año Escolar -->
+                    <div class="bg-purple-50 dark:bg-purple-900/20 border border-purple-300 dark:border-purple-700 p-3.5 rounded-lg text-sm">
+                        <h4 class="font-bold text-purple-700 dark:text-purple-300 mb-1"><i class="fas fa-calendar-plus mr-1"></i> Iniciar Nuevo Año Escolar (2027+)</h4>
+                        <p class="text-xs text-gray-600 dark:text-gray-300 mb-3">Respalda el año actual, reinicia notas/asistencias y actualiza los periodos al nuevo año.</p>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">
+                            <div>
+                                <label class="text-xs font-semibold block mb-1">Nuevo Año:</label>
+                                <input type="number" id="newSchoolYearInput" class="search-box py-1.5 text-center font-bold" min="2025" max="2100">
+                            </div>
+                            <div class="flex items-end">
+                                <label class="flex items-center text-xs cursor-pointer gap-1.5 pb-1.5">
+                                    <input type="checkbox" id="newYearAutoBackup" checked class="h-4 w-4">
+                                    <span>Descargar backup antes de reiniciar</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="space-y-1.5 text-xs mb-3">
+                            <label class="flex items-center cursor-pointer gap-2"><input type="radio" name="new-year-courses" value="empty_courses" checked> Conservar cursos actuales (vaciar listas de alumnos)</label>
+                            <label class="flex items-center cursor-pointer gap-2"><input type="radio" name="new-year-courses" value="clear_all_courses"> Eliminar cursos viejos (empezar salones desde cero)</label>
+                            <label class="flex items-center cursor-pointer gap-2"><input type="radio" name="new-year-courses" value="keep_students"> Conservar cursos y listas actuales (solo borrar notas/asistencia)</label>
+                        </div>
+                        <button type="button" id="startNewYearBtn" class="action-button w-full bg-purple-600 hover:bg-purple-700 text-white py-2.5"><i class="fas fa-rocket mr-1"></i> Iniciar Nuevo Año Escolar</button>
+                    </div>
+                </div>
+                <div class="flex justify-end mt-5"><button class="action-button close-modal-btn">Cerrar</button></div>
+            </div>
+        </div>
+
+        <!-- Modal Gestión de Cursos y Carga Masiva de Estudiantes -->
+        <div id="bulkStudentsModal" class="modal-overlay">
+            <div class="modal-content max-w-2xl">
+                <h3 class="text-xl font-bold mb-3 text-blue-600 dark:text-blue-400"><i class="fas fa-users-cog mr-2"></i> Gestión de Cursos y Alumnos</h3>
+
+                <!-- Pestañas del modal -->
+                <div class="flex flex-wrap gap-2 mb-4 border-b dark:border-gray-700 pb-2">
+                    <button type="button" id="bulkTabSingle" class="view-mode-btn active text-xs" data-bulk-tab="single"><i class="fas fa-user-plus mr-1"></i> 1 Curso (PDF / Pegar)</button>
+                    <button type="button" id="bulkTabMulti" class="view-mode-btn text-xs" data-bulk-tab="multi"><i class="fas fa-file-pdf mr-1"></i> Varios Cursos (PDFs / Excel)</button>
+                    <button type="button" id="bulkTabCourses" class="view-mode-btn text-xs" data-bulk-tab="courses"><i class="fas fa-chalkboard mr-1"></i> Crear / Eliminar Cursos</button>
+                </div>
+
+                <!-- Tab 1: Cargar 1 Curso -->
+                <div id="bulkPaneSingle" class="space-y-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                        <div>
+                            <label for="bulkCourseSelector" class="text-xs font-semibold block mb-1">Curso destino:</label>
+                            <select id="bulkCourseSelector" class="search-box py-1.5 text-sm"></select>
+                        </div>
+                        <div class="flex justify-end">
+                            <button type="button" id="bulkLoadFileSingleBtn" class="action-button bg-red-600 text-xs py-2 w-full sm:w-auto"><i class="fas fa-file-pdf mr-1"></i> Cargar PDF SISMAC / .txt</button>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="text-xs text-gray-500 dark:text-gray-300 block mb-1">Carga el <strong>doc.pdf</strong> de SISMAC o pega los nombres (1 estudiante por línea):</label>
+                        <textarea id="bulkSingleTextarea" rows="6" class="search-box text-xs font-mono" placeholder="ACOSTA PEREZ JUAN&#10;BLANCO REYES MARIA&#10;CASTRO GOMEZ PEDRO"></textarea>
+                    </div>
+                    <div class="flex flex-wrap gap-4 text-xs">
+                        <label class="flex items-center cursor-pointer gap-1.5"><input type="radio" name="bulk-single-mode" value="append" checked> Añadir a los existentes</label>
+                        <label class="flex items-center cursor-pointer gap-1.5 text-red-600 dark:text-red-400 font-semibold"><input type="radio" name="bulk-single-mode" value="replace"> Reemplazar lista completa del curso (pide PIN)</label>
+                    </div>
+                    <button type="button" id="bulkImportSingleBtn" class="action-button w-full bg-blue-600 py-2.5"><i class="fas fa-check mr-1"></i> Importar al Curso</button>
+                </div>
+
+                <!-- Tab 2: Cargar Todos los Cursos -->
+                <div id="bulkPaneMulti" class="hidden space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <p class="text-xs text-gray-600 dark:text-gray-300">Selecciona <strong>uno o varios PDF de SISMAC</strong> a la vez (detecta <code>Grupo: XX</code> solo), o pega 2 columnas:</p>
+                        <button type="button" id="bulkLoadFileMultiBtn" class="action-button bg-red-600 text-xs py-1.5"><i class="fas fa-file-pdf mr-1"></i> Cargar PDF(s) / .csv</button>
+                    </div>
+                    <textarea id="bulkMultiTextarea" rows="7" class="search-box text-xs font-mono" placeholder="6A&#9;ACOSTA PEREZ JUAN&#10;6A&#9;BLANCO REYES MARIA&#10;7B&#9;CASTRO GOMEZ PEDRO"></textarea>
+                    <div class="flex flex-wrap gap-4 text-xs">
+                        <label class="flex items-center cursor-pointer gap-1.5"><input type="radio" name="bulk-multi-mode" value="merge" checked> Crear cursos nuevos y añadir alumnos</label>
+                        <label class="flex items-center cursor-pointer gap-1.5 text-red-600 dark:text-red-400 font-semibold"><input type="radio" name="bulk-multi-mode" value="replace_all"> Reemplazar TODOS los cursos actuales (ideal para 2027, pide PIN)</label>
+                    </div>
+                    <button type="button" id="bulkImportMultiBtn" class="action-button w-full bg-emerald-600 py-2.5"><i class="fas fa-layer-group mr-1"></i> Importar Todos los Cursos</button>
+                </div>
+
+                <!-- Tab 3: Crear / Eliminar Cursos -->
+                <div id="bulkPaneCourses" class="hidden space-y-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <input type="text" id="newCourseNameInput" class="search-box text-sm uppercase" placeholder="Ej. 6A, 7B, 10A">
+                        <select id="newCourseDaySelect" class="search-box text-sm">
+                            <option value="Lunes">Lunes</option>
+                            <option value="Martes">Martes</option>
+                            <option value="Miércoles">Miércoles</option>
+                            <option value="Jueves">Jueves</option>
+                            <option value="Viernes">Viernes</option>
+                        </select>
+                        <button type="button" id="createCourseBtn" class="action-button bg-green-600 text-sm"><i class="fas fa-plus mr-1"></i> Crear Curso</button>
+                    </div>
+                    <div id="bulkCoursesList" class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-56 overflow-y-auto p-2 rounded border dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs"></div>
+                </div>
+
+                <div class="flex justify-end mt-5 pt-3 border-t dark:border-gray-600">
+                    <button class="action-button close-modal-btn px-6">Cerrar</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="gradesModal" class="modal-overlay">
+            <div class="modal-content max-w-md">
+                <h3 class="text-xl font-bold mb-4 text-center">Calificar a <br><span id="gradesStudentName" class="text-blue-600 text-lg block mt-1"></span></h3>
+                <div id="gradesGrid" class="grid grid-cols-3 gap-x-4 gap-y-3 bg-gray-50 dark:bg-gray-800 p-4 rounded-lg border dark:border-gray-600"></div>
+                <div class="flex justify-end gap-2 mt-6"><button class="action-button close-modal-btn">Cancelar</button><button id="saveGrades" class="action-button bg-blue-600">Guardar Notas</button></div>
+            </div>
+        </div>
+        
+        <div id="bulletinSelectionModal" class="modal-overlay">
+            <div class="modal-content max-w-lg">
+                <h3 class="text-xl font-bold mb-4"><i class="fas fa-file-pdf mr-2"></i> Generación de Boletines</h3>
+                <div class="flex flex-col gap-4">
+                    <button id="generateAllCoursesBulletinBtn" class="action-button bg-red-600 w-full justify-start pl-4"><i class="fas fa-layer-group w-5"></i> Todos los Cursos</button>
+                    <button id="generateCurrentCourseBulletinBtn" class="action-button bg-blue-600 w-full justify-start pl-4"><i class="fas fa-users w-5"></i> Curso Actual Completo</button>
+                    
+                    <div class="border-t pt-4 dark:border-gray-600 mt-2">
+                        <h4 class="font-semibold mb-2 text-sm">Por Cursos:</h4>
+                        <div id="bulletinCourseSelectionCheckboxes" class="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-24 overflow-y-auto p-2 border rounded bg-gray-50 dark:bg-gray-800 text-sm"></div>
+                        <button id="generateSelectedCoursesBtn" class="action-button w-full mt-3">Generar Cursos Seleccionados</button>
+                    </div>
+
+                    <div class="border-t pt-4 dark:border-gray-600">
+                        <div class="flex justify-between items-end mb-2">
+                            <h4 class="font-semibold text-sm">Por Estudiantes (Curso Actual):</h4>
+                            <div class="flex gap-2">
+                                <button id="selectAllStudentsBtn" class="text-xs text-blue-600 hover:underline">Todos</button>
+                                <button id="deselectAllStudentsBtn" class="text-xs text-red-600 hover:underline">Ninguno</button>
+                            </div>
+                        </div>
+                        <div id="studentSelectionCheckboxes" class="grid grid-cols-1 sm:grid-cols-2 gap-1 max-h-40 overflow-y-auto p-2 border rounded bg-gray-50 dark:bg-gray-800 text-sm"></div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3">
+                            <button id="generateSelectedStudentsBtn" class="action-button w-full">Un solo PDF unido</button>
+                            <button id="generateBatchZipBtn" class="action-button w-full bg-green-600"><i class="fas fa-file-archive"></i> Empaquetar ZIP</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex justify-end mt-6"><button class="action-button close-modal-btn w-full sm:w-auto">Cerrar Ventana</button></div>
+            </div>
+        </div>
+
+        <div id="voiceGradeModal" class="modal-overlay">
+            <div class="modal-content max-w-2xl">
+                <h3 class="text-xl font-bold mb-4"><i class="fas fa-microphone mr-2"></i> Asistente de Voz</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4 bg-gray-50 dark:bg-gray-800 p-4 rounded-lg border dark:border-gray-600">
+                    <div>
+                        <label for="voiceCourseSelector" class="font-semibold text-sm block mb-1">Curso:</label>
+                        <select id="voiceCourseSelector" class="search-box py-1"></select>
+                    </div>
+                    <div>
+                        <label class="font-semibold text-sm block mb-1">Modo de Avance:</label>
+                        <div id="voiceModeSelector" class="flex rounded-md shadow-sm">
+                            <button data-mode="student" class="voice-mode-btn active flex-1 rounded-l-md px-2 py-1 text-xs">Terminar alumno, luego bajar</button>
+                            <button data-mode="component" class="voice-mode-btn flex-1 rounded-r-md px-2 py-1 text-xs">Misma nota, todos</button>
+                        </div>
+                    </div>
+                </div>
+                <div id="voiceGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-4 h-64">
+                    <div class="flex flex-col h-full"><h4 class="font-semibold mb-2 text-sm">Lista de Estudiantes</h4><div id="voiceStudentList" class="flex-grow overflow-y-auto border bg-white dark:bg-gray-900 rounded p-1 text-sm"></div></div>
+                    <div class="flex flex-col h-full"><h4 class="font-semibold mb-2 text-sm">Celdas de Evaluación</h4><div id="voiceGradeList" class="flex-grow overflow-y-auto border bg-white dark:bg-gray-900 rounded p-1 text-sm"></div></div>
+                </div>
+                <div class="text-center my-6">
+                    <button id="voiceListenBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white border-none rounded-full w-20 h-20 text-3xl mx-auto flex items-center justify-center transition-transform transform hover:scale-105 shadow-lg"><i id="voiceStatus" class="fas fa-microphone-alt"></i></button>
+                    <p id="voiceTranscript" class="mt-3 text-gray-600 dark:text-gray-400 h-6 font-medium">Toca el micrófono y dicta la nota</p>
+                </div>
+                <div class="flex justify-end border-t dark:border-gray-600 pt-4"><button class="action-button close-modal-btn px-6">Terminar Sesión</button></div>
+            </div>
+        </div>
+        
+        <!-- Modal Cuenta / Sincronización en la Nube (Firebase) -->
+        <div id="cloudAuthModal" class="modal-overlay">
+            <div class="modal-content max-w-sm">
+                <h3 class="text-xl font-bold mb-2 text-blue-600 dark:text-blue-400"><i class="fas fa-cloud mr-2"></i> Sincronización en la Nube</h3>
+                <div id="cloudLoginFormBox" class="space-y-3">
+                    <p class="text-xs text-gray-500 dark:text-gray-300">Inicia sesión con tu cuenta de Firebase para sincronizar notas, logros y asistencias entre celular, tablet y PC.</p>
+                    <div>
+                        <label class="text-xs font-semibold block mb-1">Correo electrónico:</label>
+                        <input type="email" id="cloudEmailInput" class="search-box text-sm" placeholder="docente@correo.com">
+                    </div>
+                    <div>
+                        <label class="text-xs font-semibold block mb-1">Contraseña:</label>
+                        <input type="password" id="cloudPasswordInput" class="search-box text-sm" placeholder="••••••••">
+                    </div>
+                    <p id="cloudAuthError" class="hidden text-xs text-red-500 font-bold"></p>
+                    <button type="button" id="cloudLoginBtn" class="action-button w-full bg-blue-600 py-2.5"><i class="fas fa-sign-in-alt mr-1"></i> Iniciar Sesión</button>
+                </div>
+                <div id="cloudSignedInBox" class="hidden space-y-3">
+                    <div class="p-3 rounded-lg bg-green-50 dark:bg-green-900/30 border border-green-300 dark:border-green-700 text-xs">
+                        <p class="font-bold text-green-800 dark:text-green-200"><i class="fas fa-check-circle mr-1"></i> Conectado a la Nube</p>
+                        <p id="cloudUserEmailText" class="mt-1 text-gray-700 dark:text-gray-200 font-semibold"></p>
+                    </div>
+                    <button type="button" id="cloudManualSyncBtn" class="action-button w-full bg-blue-600 py-2"><i class="fas fa-sync mr-1"></i> Forzar sincronización ahora</button>
+                    <button type="button" id="cloudLogoutBtn" class="action-button w-full bg-red-600 py-2"><i class="fas fa-sign-out-alt mr-1"></i> Cerrar sesión</button>
+                </div>
+                <div class="flex justify-end mt-5 pt-3 border-t dark:border-gray-600">
+                    <button class="action-button close-modal-btn">Cerrar</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal Compartir en Modo Solo Lectura -->
+        <div id="shareModal" class="modal-overlay">
+            <div class="modal-content max-w-lg">
+                <h3 class="text-xl font-bold mb-2 text-sky-600 dark:text-sky-400"><i class="fas fa-share-alt mr-2"></i> Compartir en Modo Solo Lectura</h3>
+                <p class="text-xs text-gray-500 dark:text-gray-300 mb-4">Permite que padres, coordinadores o estudiantes consulten la información sin poder editar ni borrar nada.</p>
+
+                <div class="space-y-4">
+                    <div class="p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 space-y-2 text-xs sm:text-sm">
+                        <h4 class="font-bold text-sm">1. ¿Qué deseas compartir?</h4>
+                        <div class="flex flex-col gap-2">
+                            <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="share-scope" value="student" checked> Un estudiante (Boletín gamificado)</label>
+                            <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="share-scope" value="course"> Curso actual (<strong id="shareCurrentCourseLabel"></strong>)</label>
+                            <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="share-scope" value="all"> Todos los cursos visibles</label>
+                        </div>
+                        <div id="shareStudentBox" class="pt-2">
+                            <label class="text-xs font-semibold block mb-1">Estudiante:</label>
+                            <select id="shareStudentSelect" class="search-box py-1.5 text-sm"></select>
+                        </div>
+                    </div>
+
+                    <div class="p-3 rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-900/20 space-y-2">
+                        <h4 class="font-bold text-sm text-sky-700 dark:text-sky-300">2. Enviar o Descargar Vista Protegida</h4>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <button type="button" id="shareCopyLinkBtn" class="action-button bg-sky-600 text-xs py-2.5"><i class="fas fa-link mr-1"></i> Copiar Enlace Solo Lectura</button>
+                            <button type="button" id="shareWhatsAppBtn" class="action-button bg-green-600 text-xs py-2.5"><i class="fab fa-whatsapp mr-1"></i> Enviar por WhatsApp</button>
+                        </div>
+                        <button type="button" id="shareDownloadHtmlBtn" class="action-button w-full bg-indigo-600 text-xs py-2.5"><i class="fas fa-file-code mr-1"></i> Descargar Archivo HTML Solo Lectura (funciona sin internet)</button>
+                    </div>
+
+                    <div class="p-3 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50/70 dark:bg-amber-900/20">
+                        <h4 class="font-bold text-xs text-amber-800 dark:text-amber-300 mb-1.5"><i class="fas fa-eye mr-1"></i> Prestar este equipo en Modo Solo Lectura</h4>
+                        <button type="button" id="enterLocalReadOnlyBtn" class="action-button w-full bg-amber-600 text-xs py-2"><i class="fas fa-shield-alt mr-1"></i> Activar Modo Solo Lectura aquí (pedirá PIN para editar)</button>
+                    </div>
+                </div>
+
+                <div class="flex justify-end mt-5 pt-3 border-t dark:border-gray-600">
+                    <button class="action-button close-modal-btn px-6">Cerrar</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="sismacModal" class="modal-overlay">
+            <div class="modal-content max-w-lg">
+                <h3 class="text-xl font-bold mb-2 text-emerald-600 dark:text-emerald-400"><i class="fas fa-bolt mr-2"></i> Copiar y Pegar con SISMAC</h3>
+                <p class="text-xs text-gray-500 dark:text-gray-300 mb-4">Transfiere el curso actual (<strong id="sismacCourseName"></strong>) directamente a la plataforma real usando <strong>Sismac Pro</strong>.</p>
+
+                <div class="space-y-4">
+                    <!-- 1 Solo Comando -->
+                    <div class="p-3 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-emerald-50/70 dark:bg-emerald-900/20">
+                        <h4 class="font-bold text-sm text-emerald-700 dark:text-emerald-300 mb-2">1. Transferencia completa en 1 solo comando</h4>
+                        <button type="button" id="sismacCopyAllBtn" class="action-button w-full bg-emerald-600 hover:bg-emerald-700 py-2.5 text-sm"><i class="fas fa-bolt mr-1"></i> Copiar TODO para SISMAC (3×4 + L1-L3 + Notas + Au)</button>
+                        <p class="text-[11px] text-gray-600 dark:text-gray-300 mt-2">Luego abre SISMAC, ejecuta <strong>Sismac Pro v2</strong> y pulsa <strong>⚡ Pegar TODO (1 Comando)</strong>.</p>
+                    </div>
+
+                    <!-- Bloques individuales (compatibles con Sismac Pro v1 y v2) -->
+                    <div class="p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
+                        <h4 class="font-bold text-sm mb-2">2. Copiar por bloques (compatible con Sismac Pro actual)</h4>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <button type="button" id="sismacCopyNotesBtn" class="action-button bg-indigo-600 text-xs py-2"><i class="fas fa-calculator mr-1"></i> Matriz Notas (N1-N3)</button>
+                            <button type="button" id="sismacCopyLogrosBtn" class="action-button bg-teal-600 text-xs py-2"><i class="fas fa-tags mr-1"></i> Logros Alumnos (L1-L3)</button>
+                            <button type="button" id="sismacCopyLogros3x4Btn" class="action-button bg-sky-600 text-xs py-2"><i class="fas fa-th mr-1"></i> Códigos Logros (3×4)</button>
+                            <button type="button" id="sismacCopyAuBtn" class="action-button bg-amber-600 text-xs py-2"><i class="fas fa-user-times mr-1"></i> Columna Ausencias (Au)</button>
+                        </div>
+                    </div>
+
+                    <!-- Pegar hacia esta app -->
+                    <div class="p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
+                        <h4 class="font-bold text-sm mb-2">3. Pegar desde portapapeles hacia esta app</h4>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <button type="button" id="sismacPasteNotesBtn" class="action-button bg-blue-600 text-xs py-2"><i class="fas fa-paste mr-1"></i> Pegar Paquete / Notas</button>
+                            <button type="button" id="sismacPasteLogrosBtn" class="action-button bg-cyan-600 text-xs py-2"><i class="fas fa-paste mr-1"></i> Pegar Logros (L1-L3)</button>
+                        </div>
+                    </div>
+
+                    <!-- Bookmarklet Sismac Pro v2 -->
+                    <div class="p-3 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-900/20">
+                        <h4 class="font-bold text-xs text-blue-700 dark:text-blue-300 mb-1.5"><i class="fas fa-bookmark mr-1"></i> Actualizar marcador Sismac Pro v2</h4>
+                        <button type="button" id="sismacCopyBookmarkletBtn" class="action-button w-full bg-slate-700 text-xs py-2"><i class="fas fa-code mr-1"></i> Copiar código Bookmarklet Sismac Pro v2</button>
+                    </div>
+                </div>
+
+                <div class="flex justify-end mt-5 pt-3 border-t dark:border-gray-600">
+                    <button class="action-button close-modal-btn px-6">Cerrar</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="rankingModal" class="modal-overlay">
+            <div class="modal-content max-w-5xl">
+                <h3 class="text-2xl font-bold mb-4 text-center text-yellow-600 dark:text-yellow-400"><i class="fas fa-trophy mr-2"></i> Cuadro de Honor - <span id="rankingPeriodName"></span></h3>
+                <div id="rankingContent" class="space-y-6 max-h-[65vh] overflow-y-auto p-2"></div>
+                <div class="flex justify-end mt-6 border-t dark:border-gray-600 pt-4"><button class="action-button close-modal-btn px-6">Cerrar</button></div>
+            </div>
+        </div>
+
+        <div class="w-full text-center mt-8 text-xs text-gray-400">Plataforma Académica Offline v23.0 &copy; <span id="footerYear"></span> Juan Miguel Ríos Redondo</div>
+    </div>
+    <div id="customTooltip" class="hidden absolute p-2 text-sm rounded-md shadow-lg max-w-xs whitespace-normal bg-gray-800 text-white z-[200]"></div>
+
+    <!-- Overlay de progreso para exportación PDF/ZIP/PNG -->
+    <div id="exportProgressOverlay" class="hidden">
+        <div class="bg-white dark:bg-gray-800 p-6 rounded-xl shadow-2xl max-w-sm w-full text-center">
+            <div class="text-3xl text-blue-500 mb-3"><i class="fas fa-spinner fa-spin"></i></div>
+            <p id="exportProgressText" class="font-semibold text-sm mb-3 text-gray-800 dark:text-gray-100">Preparando exportación...</p>
+            <div class="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-3 overflow-hidden">
+                <div id="exportProgressBar" class="bg-blue-600 h-3 rounded-full transition-all duration-150" style="width: 0%"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Módulos de la aplicación (orden de dependencias, compatible con file:// y APK WebView) -->
+    <script src="js/data-students.js" defer></script>
+    <script src="js/config.js" defer></script>
+    <script src="js/storage.js" defer></script>
+    <script src="js/firebase-sync.js" defer></script>
+    <script src="js/calculations.js" defer></script>
+    <script src="js/ui-table.js" defer></script>
+    <script src="js/ui-modals.js" defer></script>
+    <script src="js/export.js" defer></script>
+    <script src="js/sismac.js" defer></script>
+    <script src="js/share.js" defer></script>
+    <script src="js/voice.js" defer></script>
+    <script src="js/main.js" defer></script>
+</body>
+</html>

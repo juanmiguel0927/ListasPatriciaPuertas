@@ -1,0 +1,18 @@
+{
+  "name": "Control de Calificaciones - 2026",
+  "short_name": "Calificaciones",
+  "description": "Plataforma académica offline para control de notas, asistencia y boletines.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#161d2b",
+  "theme_color": "#3b82f6",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "./ICO.jpeg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}
