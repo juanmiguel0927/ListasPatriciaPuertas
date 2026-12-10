@@ -80,14 +80,15 @@ function saveAllData(isPartial = false) {
 
 function loadSettings() {
     const savedSettings = localStorage.getItem('appSettings_2026');
+    const currentY = new Date().getFullYear();
     appSettings = savedSettings ? JSON.parse(savedSettings) : {
         professor: "Puertas Lopez Patricia Isabel",
         subject: "Artística Plástica y Visual",
         percentages: { cognitive: 40, procedural: 30, attitudinal: 30 },
         periods: [
-            { name: "Periodo 1", start: "2026-01-26", end: "2026-04-30" },
-            { name: "Periodo 2", start: "2026-05-04", end: "2026-08-14" },
-            { name: "Periodo 3", start: "2026-08-17", end: "2026-12-04" }
+            { name: "Periodo 1", start: `${currentY}-01-26`, end: `${currentY}-04-30` },
+            { name: "Periodo 2", start: `${currentY}-05-04`, end: `${currentY}-08-14` },
+            { name: "Periodo 3", start: `${currentY}-08-17`, end: `${currentY}-12-04` }
         ],
         activePeriod: "Periodo 1",
         gradeStructure: { cognitive: 2, procedural: 2, attitudinal: 2 },
@@ -102,7 +103,7 @@ function loadSettings() {
     };
 
     if (!appSettings.periods || appSettings.periods.length === 0) {
-        appSettings.periods = [{ name: "Periodo 1", start: "2026-01-26", end: "2026-04-30" }];
+        appSettings.periods = [{ name: "Periodo 1", start: `${currentY}-01-26`, end: `${currentY}-04-30` }];
     }
     if (!appSettings.hiddenCourses) appSettings.hiddenCourses = [];
     if (!appSettings.pinHash) appSettings.pinHash = DEFAULT_PIN_HASH;

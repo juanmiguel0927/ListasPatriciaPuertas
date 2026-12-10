@@ -913,7 +913,6 @@ body.readonly-mode .attendance-box {
     color: #f8fafc;
     overflow: hidden;
     transition: opacity 0.65s ease, transform 0.65s ease;
-    cursor: pointer;
     user-select: none;
 }
 

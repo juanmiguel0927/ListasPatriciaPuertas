@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#3b82f6">
-    <title>Control de Calificaciones - 2026</title>
+    <title>Control de Calificaciones</title>
     <link rel="icon" type="image/jpeg" href="ICO.jpeg" />
     <link rel="manifest" href="manifest.json" />
     <!-- Tailwind CSS (local offline) -->
@@ -34,15 +34,15 @@
             <img src="ICO.jpeg" alt="Control de Calificaciones" class="splash-logo-img" />
         </div>
         <h1 class="splash-title">Control de Calificaciones</h1>
-        <p class="splash-subtitle">Plataforma Académica Offline · <span id="splashYear"></span></p>
+        <p class="splash-subtitle">Plataforma Académica Online / Offline · <span id="splashYear"></span></p>
         <div class="splash-progress-box">
             <div class="splash-progress-track">
                 <div class="splash-progress-bar"></div>
             </div>
             <p id="splashStatusText" class="splash-status">Iniciando plataforma...</p>
         </div>
-        <span class="splash-skip">Toca en cualquier lugar para omitir</span>
     </div>
+    <script>document.getElementById('splashYear').textContent = new Date().getFullYear();</script>
 
     <!-- Pantalla de Bloqueo -->
     <div id="lockScreen">
@@ -814,7 +814,7 @@
             </div>
         </div>
 
-        <div class="w-full text-center mt-8 text-xs text-gray-400">Plataforma Académica Offline v23.0 &copy; <span id="footerYear"></span> Juan Miguel Ríos Redondo</div>
+        <div class="w-full text-center mt-8 text-xs text-gray-400">Plataforma Académica Online / Offline &copy; <span id="footerYear"></span> Juan Miguel Ríos Redondo</div>
     </div>
     <div id="customTooltip" class="hidden absolute p-2 text-sm rounded-md shadow-lg max-w-xs whitespace-normal bg-gray-800 text-white z-[200]"></div>
 

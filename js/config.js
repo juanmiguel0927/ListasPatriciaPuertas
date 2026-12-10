@@ -1,4 +1,5 @@
-// Estado global compartido, utilidades y seguridad (SHA-256)
+// Estado global compartido, versión interna, utilidades y seguridad (SHA-256)
+const APP_VERSION = '29.0';
 const ui = {};
 let recognition = null;
 let isRecognitionSessionActive = false;

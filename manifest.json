@@ -1,7 +1,7 @@
 {
-  "name": "Control de Calificaciones - 2026",
+  "name": "Control de Calificaciones",
   "short_name": "Calificaciones",
-  "description": "Plataforma académica offline para control de notas, asistencia y boletines.",
+  "description": "Plataforma académica online/offline para control de notas, asistencia y boletines.",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#161d2b",

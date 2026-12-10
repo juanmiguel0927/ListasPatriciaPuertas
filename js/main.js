@@ -657,9 +657,8 @@ function initSplashScreen() {
         timers.push(setTimeout(() => { statusEl.textContent = '¡Listo!'; }, 4500));
     }
 
-    // Duración total de 5 segundos (dentro del rango de 4 a 6 seg)
+    // Duración total de 5 segundos (intro completo)
     timers.push(setTimeout(dismiss, 5000));
-    splash.addEventListener('click', dismiss);
 }
 
 function updateDynamicYear() {
