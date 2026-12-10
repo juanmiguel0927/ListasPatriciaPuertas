@@ -240,7 +240,7 @@ function performUndo() {
 function importBackupJson(file, inputEl) {
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = ev => {
+    reader.onload = async ev => {
         try {
             const d = JSON.parse(ev.target.result);
             let nG = {};
@@ -288,22 +288,77 @@ function importBackupJson(file, inputEl) {
             allStudentsData = nS;
             gradesData = nG;
             globalNotes = d.globalNotes || [];
+
+            // Restaurar configuración completa de forma segura (saneando posibles null de versiones viejas)
+            if (d.appSettings) {
+                if (d.appSettings.professor) appSettings.professor = d.appSettings.professor;
+                if (d.appSettings.subject) appSettings.subject = d.appSettings.subject;
+                if (Array.isArray(d.appSettings.periods) && d.appSettings.periods.length) {
+                    appSettings.periods = d.appSettings.periods;
+                }
+                if (d.appSettings.activePeriod && appSettings.periods.some(p => p.name === d.appSettings.activePeriod)) {
+                    appSettings.activePeriod = d.appSettings.activePeriod;
+                    activePeriod = d.appSettings.activePeriod;
+                }
+                if (d.appSettings.percentages) {
+                    const pc = Number(d.appSettings.percentages.cognitive) || 0;
+                    const pp = Number(d.appSettings.percentages.procedural) || 0;
+                    const pa = Number(d.appSettings.percentages.attitudinal) || 0;
+                    if (pc + pp + pa === 100) {
+                        appSettings.percentages = { cognitive: pc, procedural: pp, attitudinal: pa };
+                    }
+                }
+                if (d.appSettings.gradeStructure) {
+                    appSettings.gradeStructure = {
+                        cognitive: Math.max(1, parseInt(d.appSettings.gradeStructure.cognitive, 10) || 1),
+                        procedural: Math.max(1, parseInt(d.appSettings.gradeStructure.procedural, 10) || 1),
+                        attitudinal: Math.max(1, parseInt(d.appSettings.gradeStructure.attitudinal, 10) || 1)
+                    };
+                }
+                if (Array.isArray(d.appSettings.predefinedObs)) appSettings.predefinedObs = d.appSettings.predefinedObs;
+                appSettings.hiddenCourses = d.appSettings.hiddenCourses || [];
+                if (d.appSettings.pinHash) appSettings.pinHash = d.appSettings.pinHash;
+            }
+
             schedulesByPeriod = d.schedulesByPeriod || {};
             if (!Object.keys(schedulesByPeriod).length) {
                 appSettings.periods.forEach(p => {
-                    schedulesByPeriod[p.name] = JSON.parse(JSON.stringify(d.dailySchedule || baseScheduleP1));
+                    schedulesByPeriod[p.name] = JSON.parse(JSON.stringify(d.dailySchedule?.[p.name] || d.dailySchedule || baseScheduleP1));
                 });
             }
-            appSettings.periods = d.appSettings?.periods || appSettings.periods;
-            appSettings.hiddenCourses = d.appSettings?.hiddenCourses || [];
-            if (d.appSettings?.pinHash) appSettings.pinHash = d.appSettings.pinHash;
 
-            saveSettings(true);
-            saveAllData(true);
-            showMessage('Importado con éxito. Recargando...', 'success');
-            setTimeout(() => window.location.reload(), 500);
+            // Guardar localmente
+            safeSetItem('appSettings_2026', appSettings);
+            safeSetItem('gradesData_2026_v22', gradesData);
+            safeSetItem('allStudentsData_2026_clean_v22', allStudentsData);
+            safeSetItem('schedulesByPeriod_2026_v22', schedulesByPeriod);
+            safeSetItem('globalNotes_2026_v22', globalNotes);
+
+            // Si está conectado a Firebase, subir inmediatamente ANTES de actualizar la UI para no ser sobrescrito por la nube
+            let cloudSynced = false;
+            if (typeof fbCurrentUser !== 'undefined' && fbCurrentUser && typeof fbDb !== 'undefined' && fbDb && typeof pushAllToCloud === 'function') {
+                try {
+                    if (typeof setCloudBadgeState === 'function') setCloudBadgeState('syncing', 'Subiendo backup...');
+                    showMessage('Backup leído. Subiendo datos a la nube...', 'success');
+                    await pushAllToCloud(fbCurrentUser.uid);
+                    cloudSynced = true;
+                    if (typeof setCloudBadgeState === 'function') setCloudBadgeState('synced', fbCurrentUser.email);
+                } catch (cloudErr) {
+                    console.warn('Backup restaurado localmente, pero falló subida inmediata a la nube:', cloudErr);
+                    if (typeof setCloudBadgeState === 'function') setCloudBadgeState('offline', 'Pendiente de subir');
+                }
+            }
+
+            setupPeriodSelector();
+            generateTabs();
+            const valid = getActiveCoursesForPeriod(activePeriod);
+            activeCourse = valid[0] || Object.keys(allStudentsData)[0] || null;
+            switchCourse(activeCourse);
+            ui.dataManagementModal?.classList.remove('active');
+            showMessage(cloudSynced ? 'Backup importado y sincronizado en la nube con éxito.' : 'Backup importado con éxito.', 'success');
         } catch (err) {
-            showMessage('Error en archivo.', 'error');
+            console.error('Error importando backup:', err);
+            showMessage('Error al leer el archivo de backup.', 'error');
         } finally {
             if (inputEl) inputEl.value = '';
         }
