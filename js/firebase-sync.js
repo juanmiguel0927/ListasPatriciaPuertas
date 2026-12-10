@@ -191,6 +191,7 @@ function attachCloudListeners(uid) {
             try {
                 safeSetItem('gradesData_2026_v22', gradesData);
                 renderTable();
+                showMessage('☁️ Notas actualizadas en tiempo real.', 'success');
             } finally {
                 fbIsApplyingRemote = false;
             }

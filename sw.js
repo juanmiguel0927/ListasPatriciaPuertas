@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lista-pato-v28';
+const CACHE_NAME = 'lista-pato-v29';
 const ASSETS_TO_CACHE = [
     './',
     './index.html',
@@ -47,15 +47,31 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
     if (event.request.method !== 'GET') return;
+    const url = new URL(event.request.url);
+    if (url.origin !== self.location.origin) return;
+
+    // Librerías vendor/ pesadas: Cache-First (casi nunca cambian)
+    if (url.pathname.includes('/vendor/')) {
+        event.respondWith(
+            caches.match(event.request).then(cached => cached || fetch(event.request).then(res => {
+                if (res && res.status === 200) {
+                    const clone = res.clone();
+                    caches.open(CACHE_NAME).then(c => c.put(event.request, clone));
+                }
+                return res;
+            }))
+        );
+        return;
+    }
+
+    // Archivos de la app (HTML, CSS, JS): Network-First con respaldo offline
     event.respondWith(
-        caches.match(event.request).then(cached => {
-            if (cached) return cached;
-            return fetch(event.request).then(response => {
-                if (!response || response.status !== 200 || response.type !== 'basic') return response;
+        fetch(event.request).then(response => {
+            if (response && response.status === 200) {
                 const clone = response.clone();
                 caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
-                return response;
-            });
-        })
+            }
+            return response;
+        }).catch(() => caches.match(event.request))
     );
 });
