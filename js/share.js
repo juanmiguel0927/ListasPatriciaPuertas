@@ -92,34 +92,85 @@ function setReadOnlyMode(enabled, fromSharedLink = false) {
     if (exitBtn) exitBtn.classList.toggle('hidden', fromSharedLink);
 }
 
-function tryLoadSharedViewFromHash() {
+function generateShortShareId(len = 8) {
+    const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+    let out = '';
+    for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    return out;
+}
+
+async function compressSharePayload(obj) {
+    if (typeof CompressionStream === 'undefined') return { prefix: '#view=', data: encodeSharePayload(obj) };
+    const stream = new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    const buf = await new Response(stream).arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    let binary = '';
+    bytes.forEach(b => binary += String.fromCharCode(b));
+    const b64 = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return { prefix: '#vz=', data: b64 };
+}
+
+async function decompressSharePayload(str) {
+    let b64 = str.replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    const binary = atob(b64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    const text = await new Response(stream).text();
+    return JSON.parse(text);
+}
+
+function applySharedSnapshotToUI(snap) {
+    if (!snap || !snap.allStudentsData || !snap.appSettings) return false;
+    appSettings = snap.appSettings;
+    allStudentsData = snap.allStudentsData;
+    gradesData = snap.gradesData || {};
+    schedulesByPeriod = snap.schedulesByPeriod || {};
+    activePeriod = snap.activePeriod || appSettings.periods[0]?.name;
+    activeCourse = snap.activeCourse || Object.keys(allStudentsData)[0] || null;
+
+    setReadOnlyMode(true, true);
+    setupPeriodSelector();
+    generateTabs();
+    if (activeCourse) switchCourse(activeCourse);
+
+    if (snap.scope === 'student' && snap.selectedStudent) {
+        setTimeout(() => showBulletinModal(snap.selectedStudent), 350);
+    }
+    return true;
+}
+
+async function tryLoadSharedViewFromHash() {
     const hash = window.location.hash || '';
-    if (!hash.startsWith('#view=')) return false;
+    if (!hash.startsWith('#v=') && !hash.startsWith('#vz=') && !hash.startsWith('#view=')) return false;
+
     try {
-        const encoded = hash.slice(6);
-        const snap = decodeSharePayload(encoded);
-        if (!snap || !snap.allStudentsData || !snap.appSettings) return false;
-
-        appSettings = snap.appSettings;
-        allStudentsData = snap.allStudentsData;
-        gradesData = snap.gradesData || {};
-        schedulesByPeriod = snap.schedulesByPeriod || {};
-        activePeriod = snap.activePeriod || appSettings.periods[0]?.name;
-        activeCourse = snap.activeCourse || Object.keys(allStudentsData)[0] || null;
-
-        setReadOnlyMode(true, true);
-        setupPeriodSelector();
-        generateTabs();
-        if (activeCourse) switchCourse(activeCourse);
-
-        // Si se compartió un solo estudiante, abrir directamente su boletín gamificado
-        if (snap.scope === 'student' && snap.selectedStudent) {
-            setTimeout(() => showBulletinModal(snap.selectedStudent), 350);
+        let snap = null;
+        if (hash.startsWith('#v=')) {
+            const shareId = hash.slice(3).trim();
+            if (!shareId || typeof firebase === 'undefined') {
+                showMessage('Necesitas conexión a internet para abrir este enlace compartido.', 'error');
+                return false;
+            }
+            if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+            const db = firebase.firestore();
+            const doc = await db.collection('compartidos').doc(shareId).get();
+            if (!doc.exists) {
+                showMessage('Este enlace compartido no existe o fue eliminado.', 'error');
+                return false;
+            }
+            snap = doc.data()?.snapshot;
+        } else if (hash.startsWith('#vz=')) {
+            snap = await decompressSharePayload(hash.slice(4));
+        } else {
+            snap = decodeSharePayload(hash.slice(6));
         }
-        return true;
+
+        return applySharedSnapshotToUI(snap);
     } catch (err) {
         console.error('Error cargando enlace compartido:', err);
-        showMessage('El enlace compartido no es válido o está incompleto.', 'error');
+        showMessage('El enlace compartido no es válido o no se pudo cargar.', 'error');
         return false;
     }
 }
@@ -142,37 +193,60 @@ function updateShareModalUI() {
     document.getElementById('shareStudentBox')?.classList.toggle('hidden', scope !== 'student');
 }
 
-function generateReadOnlyLink() {
+async function generateReadOnlyLink() {
     const scope = document.querySelector('input[name="share-scope"]:checked')?.value || 'student';
     const student = document.getElementById('shareStudentSelect')?.value || null;
-    if (scope === 'student' && !student) return showMessage('Selecciona un estudiante.', 'error');
+    if (scope === 'student' && !student) {
+        showMessage('Selecciona un estudiante.', 'error');
+        return null;
+    }
 
     const snap = buildReadOnlySnapshot(scope, student);
-    const encoded = encodeSharePayload(snap);
     const baseUrl = window.location.protocol === 'file:'
         ? 'https://juanmiguel0927.github.io/ListasPatriciaPuertas/'
         : `${window.location.origin}${window.location.pathname}`;
-    return { url: `${baseUrl}#view=${encoded}`, scope, student, snap };
+
+    // Si está conectado a Firebase, crear enlace ultra-corto (#v=xxxxxxxx)
+    if (typeof fbDb !== 'undefined' && fbDb && typeof fbCurrentUser !== 'undefined' && fbCurrentUser && navigator.onLine) {
+        try {
+            const shareId = generateShortShareId(8);
+            await fbDb.collection('compartidos').doc(shareId).set({
+                snapshot: snap,
+                ownerUid: fbCurrentUser.uid,
+                createdAt: Date.now()
+            });
+            return { url: `${baseUrl}#v=${shareId}`, scope, student, snap, isShort: true };
+        } catch (err) {
+            console.warn('No se pudo crear enlace corto en Firestore (revisa Reglas), usando enlace comprimido:', err);
+        }
+    }
+
+    // Respaldo offline: enlace comprimido (#vz=...)
+    const compressed = await compressSharePayload(snap);
+    return { url: `${baseUrl}${compressed.prefix}${compressed.data}`, scope, student, snap, isShort: false };
 }
 
-function copyShareLink() {
-    const res = generateReadOnlyLink();
+async function copyShareLink() {
+    showMessage('Generando enlace corto...', 'success');
+    const res = await generateReadOnlyLink();
     if (!res) return;
     if (res.url.length > 32000) {
-        showMessage('El curso tiene demasiados datos para un enlace corto; usa "Descargar HTML Solo Lectura".', 'error');
+        showMessage('Demasiados datos para enlace offline. Conecta la Nube para enlace corto o usa "Descargar HTML".', 'error');
         return;
     }
-    copyTextToClipboard(res.url, 'Enlace de Solo Lectura copiado al portapapeles.');
+    copyTextToClipboard(res.url, res.isShort ? 'Enlace corto de Solo Lectura copiado.' : 'Enlace comprimido de Solo Lectura copiado.');
 }
 
-function shareLinkViaWhatsApp() {
-    const res = generateReadOnlyLink();
+async function shareLinkViaWhatsApp() {
+    showMessage('Preparando enlace corto para WhatsApp...', 'success');
+    const res = await generateReadOnlyLink();
     if (!res) return;
     const label = res.scope === 'student'
         ? `Boletín de ${res.student} (${activeCourse} - ${activePeriod})`
         : `Consulta de notas ${res.scope === 'all' ? 'Todos los cursos' : activeCourse} (${activePeriod})`;
     const msg = `${label} (Solo Lectura):\n${res.url}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+    const waUrl = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    window.open(waUrl, '_blank', 'noopener');
 }
 
 function downloadReadOnlyHtmlReport() {

@@ -670,7 +670,7 @@ function updateDynamicYear() {
     if (footerYear) footerYear.textContent = currentYear;
 }
 
-function initializeApp() {
+async function initializeApp() {
     updateDynamicYear();
     initSplashScreen();
     getUIElements();
@@ -682,8 +682,8 @@ function initializeApp() {
     setupEventListeners();
     setupSpeechRecognition();
 
-    // Si se abrió mediante un enlace compartido (#view=...), cargar vista de solo lectura
-    if (tryLoadSharedViewFromHash()) {
+    // Si se abrió mediante un enlace compartido (#v=..., #vz=..., #view=...), cargar vista de solo lectura
+    if (await tryLoadSharedViewFromHash()) {
         return;
     }
 
